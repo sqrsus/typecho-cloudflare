@@ -52,7 +52,11 @@ export class OptionsRepository {
 
   getNumber(key: string, fallback = 0): number {
     const value = this.values[key];
-    return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return fallback;
   }
 
   getBoolean(key: string, fallback = false): boolean {

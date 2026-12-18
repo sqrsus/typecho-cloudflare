@@ -3,8 +3,11 @@ import { createRandomToken } from "@typecho-cloudflare/core";
 import { createHookRegistry, type HookRegistry } from "@typecho-cloudflare/ext";
 import type { Hono } from "hono";
 import { createApp } from "./app";
+import { CommentsRepository } from "./db/comments";
 import { ContentsRepository } from "./db/contents";
 import { Database } from "./db/database";
+import { FieldsRepository } from "./db/fields";
+import { MetasRepository } from "./db/metas";
 import { applyMigrations } from "./db/migrations";
 import { OptionsRepository } from "./db/options";
 import { RateLimitRepository } from "./db/rate-limits";
@@ -24,6 +27,9 @@ export class SiteDO extends DurableObject<Env> implements SiteContext {
   readonly options: OptionsRepository;
   readonly users: UsersRepository;
   readonly contents: ContentsRepository;
+  readonly metas: MetasRepository;
+  readonly comments: CommentsRepository;
+  readonly fields: FieldsRepository;
   readonly rateLimits: RateLimitRepository;
   readonly hooks: HookRegistry = createHookRegistry();
   private readonly app: Hono<{ Bindings: Env }>;
@@ -43,6 +49,9 @@ export class SiteDO extends DurableObject<Env> implements SiteContext {
     );
     this.users = new UsersRepository(this.db);
     this.contents = new ContentsRepository(this.db);
+    this.metas = new MetasRepository(this.db);
+    this.comments = new CommentsRepository(this.db);
+    this.fields = new FieldsRepository(this.db);
     this.rateLimits = new RateLimitRepository(this.db);
     this.app = createApp(this);
 

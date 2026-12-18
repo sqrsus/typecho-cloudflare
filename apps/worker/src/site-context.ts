@@ -1,6 +1,9 @@
 import type { HookRegistry } from "@typecho-cloudflare/ext";
+import type { CommentsRepository } from "./db/comments";
 import type { ContentsRepository } from "./db/contents";
 import type { Database } from "./db/database";
+import type { FieldsRepository } from "./db/fields";
+import type { MetasRepository } from "./db/metas";
 import type { OptionsRepository } from "./db/options";
 import type { RateLimitRepository } from "./db/rate-limits";
 import type { UsersRepository } from "./db/users";
@@ -14,6 +17,9 @@ export interface SiteContext {
   readonly options: OptionsRepository;
   readonly users: UsersRepository;
   readonly contents: ContentsRepository;
+  readonly metas: MetasRepository;
+  readonly comments: CommentsRepository;
+  readonly fields: FieldsRepository;
   readonly rateLimits: RateLimitRepository;
   readonly hooks: HookRegistry;
 }

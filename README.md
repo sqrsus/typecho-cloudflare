@@ -7,10 +7,11 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
 - R2 free tier for uploads and future backups
 - No KV, D1, Queues, or Workers Paid features
 
-> **Status: initial vertical slice.** The foundation and Day-1 flow are implemented and tested:
-> fresh install → admin login → default-theme home page. Full Admin UI and theme parity,
-> content/comment management, R2 uploads, operational backups, and the remaining phases are
-> still in progress. See the port plan for the full roadmap.
+> **Status: Phase 2 vertical slice.** Install → login → write posts/pages → default-theme
+> rendering → comments → R2 uploads → Feed → Admin write/manage screens are implemented and
+> tested. Some Admin pages (profile/settings/plugins/etc.) remain read-only placeholders,
+> and phase 3+ items such as operational backups are still pending. See the port plan for the
+> full roadmap.
 
 ## What works now
 
@@ -23,12 +24,21 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
   - Login rate limiting before KDF work
   - CSRF tokens bound to a seed cookie for unauthenticated forms
   - Optional open-redirect-safe `referer` handling
-- **Home page** (`/`, `/blog/`, `/page/:page/`): pre-rendered default-theme HTML with
-  sidebar blocks, categories, archives, recent posts/comments, and pagination.
-- **Minimal admin dashboard** (`/admin/`) using the original admin stylesheets; the full
-  Admin UI (layout, menus, placeholder pages, content/comment/profile pages) is not yet ported.
+- **Public default theme**: index, `/archives/:cid/`, `/:slug.html`, `/category/:slug/`,
+  `/tag/:slug/`, `/author/:uid/`, `/search/:keywords/`, date archives, `/attachment/:cid/`,
+  password-protected post form, threaded comments and prev/next links. Original DOM,
+  classes and stylesheet links are preserved.
+- **Write & manage**: `/admin/write-post.php`, `/admin/write-page.php`,
+  `/admin/manage-{posts,pages,comments,medias}.php` with the original admin menu/CSS,
+  CSRF protection, status/category/tag/markdown/slug handling and bulk list screens.
+- **Comments**: `POST /archives/:cid/comment` with validation, interval and whitelist/moderation
+  rules, remembered cookies and threaded rendering; comment counts are kept in sync.
+- **Uploads**: `POST /action/upload` stores files in R2 under `usr/uploads/YYYY/MM/`,
+  validates extension/size and returns the original-compatible JSON response. Media is served
+  through `MEDIA_PUBLIC_URL`.
+- **Feed**: `/feed/` and `/feed/comments/` produce RSS 2.0 XML with cache headers.
 - **Durable Object SQLite schema** with forward-only migrations (`schema_version`) and
-  repositories for options, users, contents, rate limits.
+  repositories for options, users, contents, metas, comments, fields and rate limits.
 - **Hook extension points** (`packages/ext`): typed `HookRegistry` only; no plugin loader,
   admin UI, or persisted plugin state.
 - **Worker shell**: static assets are served by Workers Static Assets; anonymous

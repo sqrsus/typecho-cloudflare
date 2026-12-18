@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
 import { registerAuthRoutes } from "./routes/auth";
-import { registerHomeRoutes } from "./routes/home";
 import { registerInstallRoutes } from "./routes/install";
 import { registerOpsRoutes } from "./routes/ops";
+import { registerPublicRoutes } from "./routes/public";
+import { registerCommentRoutes } from "./routes/comments";
+import { registerUploadRoutes } from "./routes/upload";
+import { registerFeedRoutes } from "./routes/feed";
+import { registerAdminRoutes, handleContentEdit } from "./routes/admin";
 import type { SiteContext } from "./site-context";
 import { renderNotFound } from "./templates/admin-login";
 
@@ -13,7 +17,13 @@ export function createApp(site: SiteContext): Hono<{ Bindings: Env }> {
 
   registerInstallRoutes(app, site);
   registerAuthRoutes(app, site);
-  registerHomeRoutes(app, site);
+  registerPublicRoutes(app, site);
+  registerCommentRoutes(app, site);
+  registerUploadRoutes(app, site);
+  registerFeedRoutes(app, site);
+  registerAdminRoutes(app, site);
+  app.post("/action/contents-post-edit", (c) => handleContentEdit(c, site, "post"));
+  app.post("/action/contents-page-edit", (c) => handleContentEdit(c, site, "page"));
   registerOpsRoutes(app, site);
 
   app.notFound((c) => {
