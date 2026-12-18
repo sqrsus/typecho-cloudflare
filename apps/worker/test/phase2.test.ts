@@ -71,7 +71,8 @@ describe("phase 2 vertical slice", () => {
       do: "publish", cid: "0", title: "测试文章", slug: "test-post", text: "**Hello** from phase 2", markdown: "1", visibility: "publish",
       allowComment: "1", allowPing: "1", allowFeed: "1", date: "", password: "",
     });
-    expect(saved.status).toBe(200);
+    expect(saved.status).toBe(302);
+    expect(saved.headers.get("Location")).toContain("/admin/manage-posts.php");
     const home = await SELF.fetch(`${ORIGIN}/`, { headers: { Cookie: adminCookie } });
     const homeHtml = await home.text();
     expect(homeHtml).toContain("测试文章");

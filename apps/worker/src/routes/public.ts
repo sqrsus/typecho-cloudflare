@@ -25,16 +25,20 @@ function activeTheme(site: SiteContext): "default" | "classic-22" {
   return site.options.getString("theme", "default") === "classic-22" ? "classic-22" : "default";
 }
 
-function renderArchiveHtml(data: ThemeArchiveData, site: SiteContext): string {
-  return activeTheme(site) === "classic-22"
+async function renderArchiveHtml(data: ThemeArchiveData, site: SiteContext, route: string): Promise<string> {
+  const raw = activeTheme(site) === "classic-22"
     ? renderClassicArchive(data, data.theme.colorSchema)
     : renderArchivePage(data);
+  const before = await site.hooks.applyFilters("render.before", { route, html: raw });
+  return site.hooks.applyFilters("render.after", before.html);
 }
 
-function renderSingleHtml(data: ThemeSingleData, site: SiteContext): string {
-  return activeTheme(site) === "classic-22"
+async function renderSingleHtml(data: ThemeSingleData, site: SiteContext, route: string): Promise<string> {
+  const raw = activeTheme(site) === "classic-22"
     ? renderClassicSingle(data, data.theme.colorSchema)
     : renderSinglePage(data);
+  const before = await site.hooks.applyFilters("render.before", { route, html: raw });
+  return site.hooks.applyFilters("render.after", before.html);
 }
 
 function renderNotFoundHtml(data: Awaited<ReturnType<typeof themeBaseData>>, site: SiteContext): string {
@@ -159,7 +163,7 @@ async function renderIndex(c: Context<{ Bindings: Env }>, site: SiteContext, pag
     },
   };
   c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderArchiveHtml(archive, site));
+  return c.html(await renderArchiveHtml(archive, site, `archive:${archive.archive.type}`));
 }
 
 async function categoryRoute(c: Context<{ Bindings: Env }>, site: SiteContext, page: number): Promise<Response> {
@@ -262,7 +266,7 @@ async function renderArchive(
     },
   };
   c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderArchiveHtml(archive, site));
+  return c.html(await renderArchiveHtml(archive, site, `archive:${archive.archive.type}`));
 }
 
 export function registerPublicRoutes(app: Hono<{ Bindings: Env }>, site: SiteContext): void {
@@ -416,6 +420,5 @@ async function renderSingle(
     attachmentIsImage: attachment ? /^(jpg|jpeg|png|gif|webp|bmp|avif)$/i.test(attachment.type) : false,
   };
   c.header("Cache-Control", user ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  c.header("Cache-Control", user ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderSingleHtml(single, site));
+  return c.html(await renderSingleHtml(single, site, `single:${single.kind}`));
 }

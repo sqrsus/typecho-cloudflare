@@ -101,7 +101,9 @@ export async function saveContent(site: SiteContext, input: SaveContentInput): P
   const title = input.title.trim() || "未命名文档";
   const sourceText = stripMarkdownMarker(input.text);
   const markdown = input.markdown && site.options.getBoolean("markdown", true);
-  const rendered = renderContent(sourceText, markdown);
+  const rawBefore = await site.hooks.applyFilters("content.render.before", sourceText);
+  const rendered = renderContent(rawBefore, markdown);
+  const filteredAfter = await site.hooks.applyFilters("content.render.after", rendered.rendered);
   const { status, password } = normalizeStatus(input);
   const created = parseLocalDate(
     input.date,
@@ -131,7 +133,7 @@ export async function saveContent(site: SiteContext, input: SaveContentInput): P
       slug,
       modified: now,
       text: rendered.text,
-      rendered: rendered.rendered,
+      rendered: filteredAfter,
       excerpt: rendered.excerpt,
       order,
       template,
@@ -150,7 +152,7 @@ export async function saveContent(site: SiteContext, input: SaveContentInput): P
       created,
       modified: now,
       text: rendered.text,
-      rendered: rendered.rendered,
+      rendered: filteredAfter,
       excerpt: rendered.excerpt,
       order,
       authorId: input.authorId,

@@ -21,9 +21,10 @@ import {
 } from "../auth/session";
 import type { Env } from "../env";
 import { getClientIp, readForm } from "../lib/form";
+import { formatDate } from "../lib/view";
 import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
-import { renderAdminPlaceholder } from "../templates/admin-pages";
+import { renderAdminDashboard } from "../templates/admin-dashboard";
 import { csrfTokenForSession } from "../auth/csrf";
 import { renderForbidden, renderLoginPage } from "../templates/admin-login";
 
@@ -196,17 +197,41 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
       return c.redirect(`/admin/login.php?referer=${encodeURIComponent(referer)}`, 302);
     }
     const csrf = await csrfTokenForSession(c.env.SESSION_SECRET, session.token);
+    const timezone = site.options.getNumber("timezone", 28800);
+    const format = (stamp: number) => formatDate(stamp, "Y-m-d H:i", timezone);
+    const recentPosts = site.contents
+      .listPublishedPosts(5, 0)
+      .map((post) => ({ cid: post.cid, title: post.title, status: post.status, date: format(post.created) }));
+    const recentComments = site.db
+      .all<{ coid: number; author: string; text: string; title: string; status: string }>(
+        `SELECT c.coid, c.author, c.text, p.title, c.status FROM typecho_comments c
+           JOIN typecho_contents p ON p.cid = c.cid ORDER BY c.created DESC, c.coid DESC LIMIT 5`,
+      )
+      .map((row) => ({ coid: row.coid, author: row.author, text: row.text, postTitle: row.title, status: row.status }));
+    const drafts = site.contents.listAdmin("post", { status: "draft", page: 1, pageSize: 1 }).total;
+    const stats = {
+      posts: site.contents.countPublishedPosts(),
+      drafts,
+      pages: site.contents.listPublishedPages().length,
+      comments: site.comments.countByStatus(),
+      pendingComments: site.comments.countByStatus("waiting"),
+      categories: site.metas.listCategories().length,
+      tags: site.metas.listTags().length,
+      attachments: site.contents.countAttachments(),
+      users: site.users.count(),
+    };
     c.header("Cache-Control", "no-store");
     return c.html(
-      renderAdminPlaceholder(
-        {
-          csrfToken: csrf,
-          screenName: session.user.screenName || session.user.name,
-          siteTitle: site.options.getString("title", "Hello World"),
-        },
-        "控制面板",
-        "欢迎回来",
-      ),
+      renderAdminDashboard({
+        csrfToken: csrf,
+        screenName: session.user.screenName || session.user.name,
+        siteTitle: site.options.getString("title", "Hello World"),
+        siteUrl: site.options.getString("siteUrl", new URL(c.req.url).origin),
+        stats,
+        recentPosts,
+        recentComments,
+        latestVersion: "1.3.1-rc",
+      }),
     );
   };
 

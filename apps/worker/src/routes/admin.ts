@@ -95,7 +95,8 @@ async function managePage(c: AppContext, site: SiteContext, kind: "post" | "page
   let rows: Array<{ id: number; label: string; editUrl: string; date: string; status: string; extra: string }> = [];
   let total = 0;
   if (kind === "post" || kind === "page") {
-    const result = site.contents.listAdmin(kind, { keywords, page, pageSize });
+    const status = c.req.query("status") ?? "";
+    const result = site.contents.listAdmin(kind, { status, keywords, page, pageSize });
     total = result.total;
     rows = result.rows.map((row) => ({
       id: row.cid,
@@ -195,7 +196,11 @@ export async function handleContentEdit(c: AppContext, site: SiteContext, kind: 
   });
   site.cache.invalidateContent(site.options.getString("siteUrl", ""), result.cid, "content.saved");
   recordAudit(site.db, "content.saved", session.user.name, { cid: result.cid, type: kind, status: result.status });
-  return c.json({ cid: result.cid, slug: result.slug, status: result.status });
+  if (c.req.header("X-Requested-With") === "XMLHttpRequest" || (c.req.header("Accept") ?? "").includes("application/json")) {
+    return c.json({ cid: result.cid, slug: result.slug, status: result.status });
+  }
+  const notice = result.status === "draft" ? "content-draft-saved" : "content-published";
+  return c.redirect(`/admin/manage-${kind}s.php?notice=${notice}&cid=${result.cid}`, 302);
 }
 
 

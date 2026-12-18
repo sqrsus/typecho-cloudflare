@@ -7,11 +7,12 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
 - R2 free tier for uploads and future backups
 - No KV, D1, Queues, or Workers Paid features
 
-> **Status: Phase 5/6 hardening slice.** Install → login → write posts/pages → bundled themes
-> (`default`, `classic-22`) → comments → R2 uploads → Feed → Admin write/manage, profile,
+> **Status: Phase 7 polish slice.** Install → login → write posts/pages → bundled themes
+> (`default`, `classic-22`) → comments → R2 uploads → Feed (RSS + Atom variants) → Admin
+> dashboard with live statistics, write/manage (including draft workflow), profile,
 > categories/tags, comments moderation, themes and options screens are implemented and tested,
 > together with logical backups to R2, restore, audit logging, cache invalidation manifests,
-> hook listener bridge and security headers.
+> hook listener bridge, render/content filter hook dispatch and security headers.
 
 ## What works now
 
@@ -43,7 +44,14 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
 - **Uploads**: `POST /action/upload` stores files in R2 under `usr/uploads/YYYY/MM/`,
   validates extension/size and returns the original-compatible JSON response. Media is served
   through `MEDIA_PUBLIC_URL`.
-- **Feed**: `/feed/` and `/feed/comments/` produce RSS 2.0 XML with cache headers.
+- **Feed**: `/feed/`, `/feed/comments/`, per-category/tag/author/search `/feed/`, and
+  `/feed/atom/` variants produce RSS 2.0 / Atom XML with cache headers.
+- **Dashboard** (`/admin/`): live counts for posts, drafts, pages, comments, pending
+  comments, categories, tags, attachments, plus recent posts/comments lists.
+- **Drafts**: "保存草稿" stores status `draft` (hidden from the public site), manageable via
+  `/admin/manage-posts.php?status=draft` and publishable later from the editor.
+- **Hook dispatch**: `content.render.before/after` filters wrap Markdown rendering and
+  `render.before/after` wrap archive/single HTML; `content.saved` drives cache invalidation.
 - **Durable Object SQLite schema** with forward-only migrations (`schema_version`) and
   repositories for options, users, contents, metas, comments, fields and rate limits.
 - **Hook extension points** (`packages/ext`): typed `HookRegistry` only; no plugin loader,

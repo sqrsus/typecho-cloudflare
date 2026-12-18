@@ -103,7 +103,8 @@ export function registerOpsRoutes(app: Hono<{ Bindings: Env }>, site: SiteContex
     if (!object) return c.json({ ok: false, error: "not_found" }, 404);
     const envelope = JSON.parse(await object.text()) as BackupEnvelope;
     if (!(await verifyBackup(envelope))) return c.json({ ok: false, error: "checksum_mismatch" }, 422);
-    c.header("Content-Type", "application/sql; charset=UTF-8");
+    c.header("Content-Type", "text/plain; charset=UTF-8");
+    c.header("Content-Disposition", `attachment; filename="${key.split("/").pop()?.replace(/\.json$/, ".sql") ?? "backup.sql"}"`);
     return c.body(backupToSql(envelope));
   });
 

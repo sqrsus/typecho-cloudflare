@@ -55,7 +55,8 @@ describe("ops backup, restore, audit and cache invalidation", () => {
       headers: { Authorization: `Bearer ${TOKEN}` },
     });
     expect(sql.status).toBe(200);
-    expect(sql.headers.get("Content-Type")).toContain("application/sql");
+    expect(sql.headers.get("Content-Type")).toContain("text/plain");
+    expect(sql.headers.get("Content-Disposition")).toContain("attachment; filename=");
     expect(await sql.text()).toContain("欢迎使用 Typecho");
 
     // Restore from the stored backup succeeds and is idempotent.
