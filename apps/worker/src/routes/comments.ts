@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "../auth/session";
 import { getClientIp } from "../lib/form";
 import type { Env } from "../env";
 import { readFormValues } from "../lib/form";
+import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -105,6 +106,8 @@ export function registerCommentRoutes(app: Hono<{ Bindings: Env }>, site: SiteCo
       rememberCookie(c, "__typecho_remember_mail", mail);
       rememberCookie(c, "__typecho_remember_url", url);
     }
+    site.cache.invalidateContent(site.options.getString("siteUrl", ""), cid, "comment.submitted");
+    recordAudit(site.db, "comment.submitted", author, { coid, cid, status });
     await site.hooks.doAction("comment.submitted", { coid, cid, author, mail, url, text, parent, status });
     c.header("Cache-Control", "no-store");
     const permalink = (site.options.getString("siteUrl", "") || new URL(c.req.url).origin).replace(/\/+$/, "");

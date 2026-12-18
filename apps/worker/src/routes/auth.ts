@@ -21,6 +21,7 @@ import {
 } from "../auth/session";
 import type { Env } from "../env";
 import { getClientIp, readForm } from "../lib/form";
+import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
 import { renderAdminPlaceholder } from "../templates/admin-pages";
 import { csrfTokenForSession } from "../auth/csrf";
@@ -131,6 +132,7 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
 
     if (!user || !valid) {
       site.rateLimits.recordFailure(rateKey, now, LOGIN_WINDOW_SECONDS);
+      recordAudit(site.db, "admin.login_failed", name, { ip });
       setRememberedName(c, name);
       await site.hooks.doAction("admin.loginFailed", { name, ip });
       return renderLoginError(c, site, { referer, name, error: GENERIC_LOGIN_ERROR }, 401);
@@ -153,6 +155,7 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
       site.rateLimits.clear(rateKey);
     }
     site.users.updateLogin(user.uid, now, createRandomToken(16));
+    recordAudit(site.db, "admin.login", user.name, { ip });
     setSessionCookies(c, { uid: user.uid, token, remember });
     await site.hooks.doAction("admin.loginSucceeded", { uid: user.uid, name: user.name });
 
@@ -170,6 +173,7 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
     deleteCookie(c, REMEMBER_NAME_COOKIE, { path: "/" });
     if (session) {
       site.users.bumpSessionVersion(session.user.uid);
+      recordAudit(site.db, "admin.logout", session.user.name);
     }
     c.header("Cache-Control", "no-store");
     return c.redirect("/admin/login.php", 302);

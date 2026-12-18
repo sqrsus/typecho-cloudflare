@@ -15,6 +15,8 @@ import { UsersRepository } from "./db/users";
 import { createDefaultOptions } from "./defaults";
 import type { Env } from "./env";
 import { GENERATOR, type SiteContext } from "./site-context";
+import { CacheInvalidator } from "./ops/cache";
+import { applyHookListeners, registerHookListener } from "./ops/loader";
 
 /**
  * Single Durable Object holding the application and its embedded SQLite
@@ -31,6 +33,7 @@ export class SiteDO extends DurableObject<Env> implements SiteContext {
   readonly comments: CommentsRepository;
   readonly fields: FieldsRepository;
   readonly rateLimits: RateLimitRepository;
+  readonly cache: CacheInvalidator = new CacheInvalidator();
   readonly hooks: HookRegistry = createHookRegistry();
   private readonly app: Hono<{ Bindings: Env }>;
   private readonly ready: Promise<void>;
@@ -53,6 +56,13 @@ export class SiteDO extends DurableObject<Env> implements SiteContext {
     this.comments = new CommentsRepository(this.db);
     this.fields = new FieldsRepository(this.db);
     this.rateLimits = new RateLimitRepository(this.db);
+    registerHookListener((hooks) => {
+      hooks.addAction("content.saved", ({ cid }) => {
+        const origin = this.options.getString("siteUrl", "");
+        this.cache.invalidateContent(origin, cid, "content.saved");
+      });
+    });
+    applyHookListeners(this.hooks);
     this.app = createApp(this);
 
     this.ready = ctx.blockConcurrencyWhile(async () => {

@@ -44,3 +44,29 @@ export function chunk<T>(values: readonly T[], size = 80): T[][] {
   }
   return chunks;
 }
+
+export interface AuditEntry {
+  created: number;
+  event: string;
+  actor: string | null;
+  detail: string | null;
+}
+
+export function recordAudit(
+  db: Database,
+  event: string,
+  actor: string | null,
+  detail: unknown = null,
+): void {
+  try {
+    db.run(
+      "INSERT INTO audit_log (created, event, actor, detail) VALUES (?, ?, ?, ?)",
+      Math.floor(Date.now() / 1000),
+      event,
+      actor,
+      detail === null || detail === undefined ? null : JSON.stringify(detail),
+    );
+  } catch {
+    // Audit logging must never break the primary operation.
+  }
+}

@@ -7,6 +7,7 @@ import type { MetasRepository } from "./db/metas";
 import type { OptionsRepository } from "./db/options";
 import type { RateLimitRepository } from "./db/rate-limits";
 import type { UsersRepository } from "./db/users";
+import type { CacheInvalidator } from "./ops/cache";
 
 export const GENERATOR = "Typecho 1.3.1-rc";
 export const SITE_OBJECT_NAME = "site";
@@ -21,5 +22,6 @@ export interface SiteContext {
   readonly comments: CommentsRepository;
   readonly fields: FieldsRepository;
   readonly rateLimits: RateLimitRepository;
+  readonly cache: CacheInvalidator;
   readonly hooks: HookRegistry;
 }

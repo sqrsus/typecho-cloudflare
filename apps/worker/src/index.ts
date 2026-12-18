@@ -8,7 +8,10 @@ function isPrivatePath(pathname: string): boolean {
     pathname.startsWith("/admin") ||
     pathname.startsWith("/install") ||
     pathname.startsWith("/action/") ||
-    pathname.startsWith("/__ops/")
+    pathname.startsWith("/__ops/") ||
+    pathname.startsWith("/feed") ||
+    /\/comment($|\/)/.test(pathname) ||
+    /\/comment-page-\d+/.test(pathname)
   );
 }
 
@@ -20,11 +23,15 @@ function isCacheableResponse(response: Response): boolean {
   return /public|s-maxage=/i.test(cacheControl);
 }
 
-function withSecurityHeaders(response: Response): Response {
+function withSecurityHeaders(response: Response, request: Request): Response {
   const secured = new Response(response.body, response);
   secured.headers.set("X-Content-Type-Options", "nosniff");
   secured.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   secured.headers.set("X-Frame-Options", "SAMEORIGIN");
+  secured.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (new URL(request.url).protocol === "https:") {
+    secured.headers.set("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  }
   return secured;
 }
 
@@ -74,7 +81,7 @@ export default {
       });
     }
 
-    response = withSecurityHeaders(response);
+    response = withSecurityHeaders(response, request);
 
     if (cacheEligible && isCacheableResponse(response)) {
       ctx.waitUntil(

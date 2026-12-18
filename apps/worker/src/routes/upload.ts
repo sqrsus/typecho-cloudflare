@@ -4,6 +4,7 @@ import { verifySessionCsrfToken } from "../auth/csrf";
 import { getAuthenticatedSession } from "../auth/session";
 import type { Env } from "../env";
 import { readFormValues } from "../lib/form";
+import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -85,6 +86,7 @@ export function registerUploadRoutes(app: Hono<{ Bindings: Env }>, site: SiteCon
           parent: parentCid,
         });
     if (existing) site.contents.updateText(existing.cid, data);
+    recordAudit(site.db, modify ? "upload.modified" : "upload.created", session.user.name, { cid, key });
 
     const siteUrl = (site.options.getString("siteUrl", "") || new URL(c.req.url).origin).replace(/\/+$/, "");
     const url = `${(c.env.MEDIA_PUBLIC_URL ?? siteUrl).replace(/\/+$/, "")}/${key}`;

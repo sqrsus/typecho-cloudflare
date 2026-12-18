@@ -6,6 +6,7 @@ import { getPasswordIterations, unixNow } from "../auth/session";
 import { ensureSeedCsrfToken, verifySeedCsrfToken } from "../auth/csrf";
 import type { Env } from "../env";
 import { readForm } from "../lib/form";
+import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
 import {
   renderInstallLocked,
@@ -209,6 +210,7 @@ export function registerInstallRoutes(app: import("hono").Hono<{ Bindings: Env }
           defaultCategory: mid,
         });
         site.options.save();
+        recordAudit(site.db, "site.installed", userName, { siteUrl });
       });
 
       await site.hooks.doAction("content.saved", {

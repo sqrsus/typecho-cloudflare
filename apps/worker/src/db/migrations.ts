@@ -119,6 +119,29 @@ export const MIGRATIONS: Migration[] = [
         count INTEGER NOT NULL DEFAULT 0,
         resetAt INTEGER NOT NULL DEFAULT 0
       )`,
+
+      `CREATE TABLE audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created INTEGER NOT NULL DEFAULT 0,
+        event TEXT NOT NULL,
+        actor TEXT,
+        detail TEXT
+      )`,
+      `CREATE INDEX audit_log_created ON audit_log (created)`,
+    ],
+  },
+  {
+    version: 2,
+    name: "audit_log",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created INTEGER NOT NULL DEFAULT 0,
+        event TEXT NOT NULL,
+        actor TEXT,
+        detail TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS audit_log_created ON audit_log (created)`,
     ],
   },
 ];

@@ -4,6 +4,7 @@ import { getAuthenticatedSession } from "../auth/session";
 import type { Env } from "../env";
 import type { SiteContext } from "../site-context";
 import { formatDate } from "../lib/view";
+import { recordAudit } from "../db/database";
 import { readFormValues } from "../lib/form";
 import { renderAdminWrite } from "../templates/admin-write";
 import { renderAdminPlaceholder, renderCategoriesPage, renderCategoryForm, renderOptionsPage, renderProfilePage, renderTagsPage, renderThemesPage, type OptionField } from "../templates/admin-pages";
@@ -133,10 +134,38 @@ async function managePage(c: AppContext, site: SiteContext, kind: "post" | "page
   }));
 }
 
+/** Bulk mark/delete for posts/pages used by the manage-* screens. */
+export async function contentEditAction(c: AppContext, site: SiteContext, kind: "post" | "page"): Promise<Response> {
+  const auth = await requireAdmin(c, site);
+  if (auth instanceof Response) return auth;
+  const verified = await verifyActionToken(c, site, auth.token);
+  if (verified instanceof Response) return verified;
+  const values = verified.form;
+  const doValue = c.req.query("do") ?? values.do?.[0] ?? "";
+  const cids = (values["cid[]"] ?? []).map((value) => Number.parseInt(value, 10)).filter((value) => value > 0);
+  if (doValue === "delete") {
+    site.contents.deleteMany(cids);
+    site.cache.invalidateContent(site.options.getString("siteUrl", ""), undefined, "content.deleted");
+    recordAudit(site.db, `${kind}.deleted`, auth.screenName, { cids });
+  } else if (doValue === "mark") {
+    const status = c.req.query("status") ?? values.status?.[0] ?? "";
+    if (["publish", "waiting", "hidden", "private"].includes(status)) {
+      site.contents.setStatusMany(cids, status);
+      site.cache.invalidateContent(site.options.getString("siteUrl", ""), cids[0], "content.marked");
+      recordAudit(site.db, `${kind}.marked`, auth.screenName, { cids, status });
+    }
+  }
+  return redirectBack(c, `/admin/manage-${kind}s.php`);
+}
+
 export async function handleContentEdit(c: AppContext, site: SiteContext, kind: "post" | "page"): Promise<Response> {
   const session = await getAuthenticatedSession(c, site.users);
   if (!session) return c.json(false, 403 as never);
   const form = await readFormValues(c);
+  const doValue = c.req.query("do") ?? form.do?.[0] ?? "";
+  if (doValue === "mark" || doValue === "delete") {
+    return contentEditAction(c, site, kind);
+  }
   const token = form["_"]?.[0] ?? c.req.query("_") ?? "";
   if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, session.token, token))) {
     return c.html("Forbidden", 403);
@@ -164,6 +193,8 @@ export async function handleContentEdit(c: AppContext, site: SiteContext, kind: 
     tags: form.tags?.[0] ?? "",
     fields: Object.fromEntries(Object.entries(form).filter(([key]) => key.startsWith("fields[") && key.endsWith("]"))),
   });
+  site.cache.invalidateContent(site.options.getString("siteUrl", ""), result.cid, "content.saved");
+  recordAudit(site.db, "content.saved", session.user.name, { cid: result.cid, type: kind, status: result.status });
   return c.json({ cid: result.cid, slug: result.slug, status: result.status });
 }
 
@@ -342,6 +373,7 @@ async function categoryAction(c: AppContext, site: SiteContext): Promise<Respons
     });
   } else if (doValue === "delete") {
     for (const mid of mids) site.metas.deleteCategoryAndReassign(mid);
+    site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "category.deleted");
   } else if (doValue === "merge") {
     const target = Number.parseInt(values.merge?.[0] ?? "", 10) || 0;
     if (target > 0) site.metas.mergeInto(target, mids);
@@ -357,6 +389,8 @@ async function categoryAction(c: AppContext, site: SiteContext): Promise<Respons
       site.options.save();
     }
   }
+  recordAudit(site.db, `category.${doValue || "action"}`, auth.screenName, { mids });
+  site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "category.changed");
   return redirectBack(c, "/admin/manage-categories.php");
 }
 
@@ -405,6 +439,8 @@ async function tagAction(c: AppContext, site: SiteContext): Promise<Response> {
   } else if (doValue === "refresh") {
     for (const mid of mids) site.metas.refreshCount(mid);
   }
+  recordAudit(site.db, `tag.${doValue || "action"}`, auth.screenName, { mids });
+  site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "tag.changed");
   return redirectBack(c, "/admin/manage-tags.php");
 }
 
@@ -441,6 +477,8 @@ async function themesAction(c: AppContext, site: SiteContext): Promise<Response>
     }
     site.options.setMany({ theme: change });
     site.options.save();
+    site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "theme.changed");
+    recordAudit(site.db, "theme.changed", auth.screenName, { theme: change });
   }
   return redirectBack(c, "/admin/themes.php");
 }
@@ -454,6 +492,7 @@ async function commentsAction(c: AppContext, site: SiteContext): Promise<Respons
   const doValue = c.req.query("do") ?? values.do?.[0] ?? "";
   const coids = (values["coid[]"] ?? values.coid ?? []).map((v) => Number.parseInt(v, 10)).filter((v) => v > 0);
   const cid = Number.parseInt(c.req.query("cid") ?? values.cid?.[0] ?? "", 10) || undefined;
+  recordAudit(site.db, `comment.${doValue || "action"}`, auth.screenName, { coids, cid: cid ?? null });
   if (doValue === "approved") site.comments.updateStatus(coids, "approved", cid);
   else if (doValue === "waiting") site.comments.updateStatus(coids, "waiting", cid);
   else if (doValue === "spam") site.comments.updateStatus(coids, "spam", cid);
@@ -494,6 +533,7 @@ async function commentsAction(c: AppContext, site: SiteContext): Promise<Respons
       }
     }
   }
+  site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "comment.moderated");
   return redirectBack(c, "/admin/manage-comments.php");
 }
 

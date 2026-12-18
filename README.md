@@ -7,10 +7,11 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
 - R2 free tier for uploads and future backups
 - No KV, D1, Queues, or Workers Paid features
 
-> **Status: Phase 3/4 slice.** Install → login → write posts/pages → bundled themes
+> **Status: Phase 5/6 hardening slice.** Install → login → write posts/pages → bundled themes
 > (`default`, `classic-22`) → comments → R2 uploads → Feed → Admin write/manage, profile,
-> categories/tags, comments moderation, themes and options screens are implemented and tested.
-> Remaining DDL/backup hardening and ops items are tracked in the port plan.
+> categories/tags, comments moderation, themes and options screens are implemented and tested,
+> together with logical backups to R2, restore, audit logging, cache invalidation manifests,
+> hook listener bridge and security headers.
 
 ## What works now
 
@@ -51,6 +52,14 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
   cookie-less `GET` responses with public cache headers are cached via the Cache API;
   private/admin requests bypass the cache.
 - **Ops password recovery** (disabled unless `ADMIN_RECOVERY_TOKEN` is configured).
+- **Backup/restore/audit/cache invalidation** (token-protected `/__ops/*`):
+  `POST /__ops/backup` (checksummed JSON backup written to R2 `backups/`), `GET /__ops/backup`
+  (download latest or named backup as SQL), `POST /__ops/restore` (transactional restore
+  from R2 key or envelope, checksum validated), `GET /__ops/audit` (recent `audit_log`
+  entries), `GET /__ops/cache-invalidation` (pending Cache API purge manifest).
+  Schema migration `v2` adds `audit_log`. See `RUNBOOK.md` and `scripts/backup.mjs`.
+- **Security headers** added by the Worker shell: `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, and HSTS on HTTPS responses.
 
 ## Explicitly out of scope
 
@@ -111,6 +120,7 @@ npm test             # Vitest only
 npm run typecheck
 npm run check:no-eval
 npm run deploy       # wrangler deploy in apps/worker
+SITE_URL=https://<site> ADMIN_RECOVERY_TOKEN=... node scripts/backup.mjs  # backup trigger
 ```
 
 Dry-run bundle check:
