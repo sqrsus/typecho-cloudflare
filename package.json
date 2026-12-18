@@ -1,0 +1,27 @@
+{
+  "name": "typecho-cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typecho-compatible blogging engine for Cloudflare Workers Free + Durable Objects SQLite",
+  "license": "GPL-2.0-only",
+  "packageManager": "npm@11.21.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @typecho-cloudflare/worker",
+    "test": "npm run test -w @typecho-cloudflare/worker",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:no-eval": "node scripts/check-no-eval.mjs",
+    "check": "npm run typecheck && npm run check:no-eval && npm test",
+    "deploy": "npm run deploy -w @typecho-cloudflare/worker"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/workers-types": "5.20261216.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.176.0"
+  }
+}

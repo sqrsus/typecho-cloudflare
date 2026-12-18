@@ -1,0 +1,4 @@
+SESSION_SECRET=replace-with-at-least-32-random-bytes
+# Optional: enables POST /__ops/reset-admin when set to a long random value.
+# ADMIN_RECOVERY_TOKEN=replace-with-a-separate-long-random-token
+PBKDF2_ITERATIONS=210000
