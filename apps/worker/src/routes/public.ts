@@ -1,4 +1,4 @@
-import { getCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import type { Context, Hono } from "hono";
 import { ensureSeedCsrfToken } from "../auth/csrf";
 import { getAuthenticatedUser } from "../auth/session";
@@ -7,7 +7,17 @@ import type { ContentRecord } from "../db/contents";
 import type { Env } from "../env";
 import { readFormValues } from "../lib/form";
 import { buildPagination } from "../lib/pagination";
-import { adminName, isHidden, postView, themeBaseData } from "../lib/theme-data";
+import {
+  adminName,
+  attachRobesViews,
+  incrementRobesViews,
+  isHidden,
+  isRobesTheme,
+  postView,
+  robesCounters,
+  themeBaseData,
+  updateRobesLikes,
+} from "../lib/theme-data";
 import { createUrls, formatDate, isoDate } from "../lib/view";
 import type { SiteContext } from "../site-context";
 import {
@@ -20,28 +30,39 @@ import {
   type ThemePagination,
 } from "../templates/theme";
 import { renderClassicArchive, renderClassicNotFound, renderClassicSingle } from "../templates/classic";
+import { renderRobesArchive, renderRobesNotFound, renderRobesSingle } from "../templates/robes";
 
-function activeTheme(site: SiteContext): "default" | "classic-22" {
-  return site.options.getString("theme", "default") === "classic-22" ? "classic-22" : "default";
+function activeTheme(site: SiteContext): "default" | "classic-22" | "robes" {
+  const theme = site.options.getString("theme", "default");
+  return theme === "classic-22" || theme === "robes" ? theme : "default";
 }
 
 async function renderArchiveHtml(data: ThemeArchiveData, site: SiteContext, route: string): Promise<string> {
-  const raw = activeTheme(site) === "classic-22"
-    ? renderClassicArchive(data, data.theme.colorSchema)
-    : renderArchivePage(data);
+  const theme = activeTheme(site);
+  const raw = theme === "robes"
+    ? renderRobesArchive(data)
+    : theme === "classic-22"
+      ? renderClassicArchive(data, data.theme.colorSchema)
+      : renderArchivePage(data);
   const before = await site.hooks.applyFilters("render.before", { route, html: raw });
   return site.hooks.applyFilters("render.after", before.html);
 }
 
 async function renderSingleHtml(data: ThemeSingleData, site: SiteContext, route: string): Promise<string> {
-  const raw = activeTheme(site) === "classic-22"
-    ? renderClassicSingle(data, data.theme.colorSchema)
-    : renderSinglePage(data);
+  const theme = activeTheme(site);
+  const raw = theme === "robes"
+    ? renderRobesSingle(data)
+    : theme === "classic-22"
+      ? renderClassicSingle(data, data.theme.colorSchema)
+      : renderSinglePage(data);
   const before = await site.hooks.applyFilters("render.before", { route, html: raw });
   return site.hooks.applyFilters("render.after", before.html);
 }
 
 function renderNotFoundHtml(data: Awaited<ReturnType<typeof themeBaseData>>, site: SiteContext): string {
+  if (activeTheme(site) === "robes") {
+    return renderRobesNotFound(data);
+  }
   if (activeTheme(site) === "classic-22") {
     const archive: ThemeArchiveData = {
       ...data,
@@ -118,6 +139,43 @@ for (const row of rows) {
   return build(0, 0);
 }
 
+/** Robes' like button posts `likeup=<cid>&action=do|undo` to the current URL. */
+async function robesLikeAction(c: Context<{ Bindings: Env }>, site: SiteContext): Promise<Response> {
+  if (!isRobesTheme(site)) return c.notFound();
+  const form = await readFormValues(c);
+  const cid = Number.parseInt(form.likeup?.[0] ?? "", 10);
+  const action = form.action?.[0] === "undo" ? "undo" : form.action?.[0] === "do" ? "do" : null;
+  if (!Number.isSafeInteger(cid) || cid <= 0 || !action) return c.json({ likes: 0 }, 400);
+  const row = site.contents.findById(cid);
+  if (!row || (row.type !== "post" && row.type !== "page")) return c.json({ likes: 0 }, 404);
+  const likes = updateRobesLikes(site, cid, action);
+  setCookie(c, `like_${cid}`, action === "do" ? "1" : "0", { path: "/", maxAge: 365 * 24 * 60 * 60, sameSite: "Lax" });
+  c.header("Cache-Control", "no-store");
+  return c.json({ likes });
+}
+
+/** Static-asset fallback for Robes' friend-link status probe. */
+async function robesLinkCheckAction(c: Context<{ Bindings: Env }>, site: SiteContext): Promise<Response> {
+  if (!isRobesTheme(site)) return c.notFound();
+  const form = await readFormValues(c);
+  const urls = form["urls[]"] ?? [];
+  const result: Record<string, { ok: boolean }> = {};
+  for (const url of urls.slice(0, 50)) {
+    if (!/^https?:\/\//i.test(url)) {
+      result[url] = { ok: false };
+      continue;
+    }
+    try {
+      const response = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+      result[url] = { ok: response.ok || response.status < 400 };
+    } catch {
+      result[url] = { ok: false };
+    }
+  }
+  c.header("Cache-Control", "no-store");
+  return c.json(result);
+}
+
 function siteUrls(c: Context<{ Bindings: Env }>, site: SiteContext): ReturnType<typeof createUrls> {
   const base = (site.options.getString("siteUrl") || c.env.SITE_URL || new URL(c.req.url).origin).replace(/\/+$/, "");
   return createUrls(base, c.env.MEDIA_PUBLIC_URL);
@@ -147,6 +205,7 @@ async function renderIndex(c: Context<{ Bindings: Env }>, site: SiteContext, pag
   const categories = site.contents.listCategoriesForContents(rows.map((row) => row.cid));
   const tags = site.metas.listRefsForContents(rows.map((row) => row.cid), "tag");
   const posts = rows.map((row) => postView(row, data, site, Object.fromEntries(categories), Object.fromEntries(tags)));
+  if (isRobesTheme(site)) attachRobesViews(site, posts);
   data.archiveIsIndex = true;
   const archive: ThemeArchiveData = {
     ...data,
@@ -162,7 +221,9 @@ async function renderIndex(c: Context<{ Bindings: Env }>, site: SiteContext, pag
       next: page < totalPages ? pageUrl(page + 1) : undefined,
     },
   };
-  c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
+  // Robes renders per-viewer state (view counters / like state); never cache it
+  // in the shared shell cache, otherwise theme switches serve stale HTML.
+  c.header("Cache-Control", viewer || isRobesTheme(site) ? "private, no-store" : "public, max-age=60, s-maxage=60");
   return c.html(await renderArchiveHtml(archive, site, `archive:${archive.archive.type}`));
 }
 
@@ -249,6 +310,7 @@ async function renderArchive(
  const categories = site.contents.listCategoriesForContents(rows.map((row) => row.cid));
  const tags = site.metas.listRefsForContents(rows.map((row) => row.cid), "tag");
  const posts = rows.map((row) => postView(row, data, site, Object.fromEntries(categories), Object.fromEntries(tags)));
+  if (isRobesTheme(site)) attachRobesViews(site, posts);
   data.archiveIsIndex = false;
  const feedUrl = urls.feed;
  const archive: ThemeArchiveData = {
@@ -265,7 +327,9 @@ async function renderArchive(
       next: page < totalPages ? pageUrl(page + 1) : undefined,
     },
   };
-  c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
+  // Robes renders per-viewer state (view counters / like state); never cache it
+  // in the shared shell cache, otherwise theme switches serve stale HTML.
+  c.header("Cache-Control", viewer || isRobesTheme(site) ? "private, no-store" : "public, max-age=60, s-maxage=60");
   return c.html(await renderArchiveHtml(archive, site, `archive:${archive.archive.type}`));
 }
 
@@ -324,6 +388,12 @@ export function registerPublicRoutes(app: Hono<{ Bindings: Env }>, site: SiteCon
  app.get("/:year(\\d{4})/:month(\\d{2})/:day(\\d{2})/page/:page/", async (c) => dateRoute(c, site, parsePage(c.req.param("page")) ?? 1));
 
  app.get("/feed", (c) => c.redirect("/feed/", 302));
+
+ // Robes theme interactive endpoints. These are additive: they are inert unless
+ // the Robes theme is active, so default/classic-22 behaviour is unchanged.
+ app.post("/archives/:cid/", (c) => robesLikeAction(c, site));
+ app.post("/:slug.html", (c) => robesLikeAction(c, site));
+ app.post("/usr/themes/robes/api-link-check.php", (c) => robesLinkCheckAction(c, site));
 }
 
 async function renderSingle(
@@ -343,6 +413,28 @@ async function renderSingle(
   const tags = site.metas.listRefsForContents([cid], "tag");
   const permalink = kind === "attachment" ? data.urls.attachment(cid) : data.urls.post(cid);
   const csrf = await ensureSeedCsrfToken(c);
+  const robes = isRobesTheme(site);
+  const viewedCookie = `robes_views_${cid}`;
+  const likedCids = new Set<number>();
+  let robersCounters = { views: 0, likes: 0 };
+  if (robes) {
+    const cookieHead = c.req.header("Cookie") ?? "";
+    for (const part of cookieHead.split(";")) {
+      const [rawKey, rawValue] = part.trim().split("=");
+      if (rawKey?.startsWith("like_") && rawValue === "1") {
+        const likedCid = Number.parseInt(rawKey.slice(5), 10);
+        if (Number.isSafeInteger(likedCid) && likedCid > 0) likedCids.add(likedCid);
+      }
+    }
+    const alreadyViewed = getCookie(c, viewedCookie) === "1";
+    if (!hidden) {
+      const views = incrementRobesViews(site, cid, alreadyViewed);
+      if (!alreadyViewed) {
+        setCookie(c, viewedCookie, "1", { path: "/", maxAge: 300, sameSite: "Lax" });
+      }
+      robersCounters = { views, likes: robesCounters(site, cid).likes };
+    }
+  }
   const post = {
     cid,
     title: hidden ? "此内容被密码保护" : row.title,
@@ -358,6 +450,8 @@ async function renderSingle(
     excerptHtml: row.excerpt,
     hasMore: false,
     isHidden: hidden,
+    views: robes ? robersCounters.views : undefined,
+    likes: robes ? robersCounters.likes : undefined,
   };
   const tagsHtml = (tags.get(cid) ?? [])
     .map((tag) => `<a href="${escapeHtml(data.urls.tag(tag.slug))}" rel="tag">${escapeHtml(tag.name)}</a>`)
@@ -418,7 +512,10 @@ async function renderSingle(
     next: adjacent.newer ? { title: adjacent.newer.title, permalink: data.urls.post(adjacent.newer.cid) } : undefined,
     attachmentUrl: attachment ? data.urls.upload(attachment.path) : undefined,
     attachmentIsImage: attachment ? /^(jpg|jpeg|png|gif|webp|bmp|avif)$/i.test(attachment.type) : false,
+    likedCids: robes ? likedCids : undefined,
   };
-  c.header("Cache-Control", user ? "private, no-store" : "public, max-age=60, s-maxage=60");
+  // Robes increments per-view counters during rendering, so those pages must
+  // bypass the shared Cache API to keep counts consistent with the PHP theme.
+  c.header("Cache-Control", user || robes ? "private, no-store" : "public, max-age=60, s-maxage=60");
   return c.html(await renderSingleHtml(single, site, `single:${single.kind}`));
 }

@@ -35,6 +35,9 @@ export interface ThemePostView {
   excerptHtml: string;
   hasMore: boolean;
   isHidden: boolean;
+  /** Optional per-post counters supplied by themes that track views/likes in fields. */
+  views?: number;
+  likes?: number;
 }
 
 export interface ThemeCommentView {
@@ -63,8 +66,12 @@ export interface ThemePagination {
 export interface ThemeBaseData {
   urls: ThemeUrls;
   site: ThemeSite;
-  theme: { logoUrl: string; sidebarBlock: string[]; colorSchema: string | null };
+  theme: { logoUrl: string; sidebarBlock: string[]; colorSchema: string | null; robes?: Record<string, unknown> };
   pages: Array<{ title: string; slug: string; permalink: string }>;
+  /** Optional archive/post context used by third-party themes for active nav state. */
+  archive?: { type: string; title: string };
+  post?: { permalink: string };
+  tags: Array<{ name: string; slug: string; count: number }>;
   recentPosts: Array<{ cid: number; title: string; permalink: string }>;
   recentComments: Array<{
     coid: number;
@@ -116,6 +123,8 @@ export interface ThemeSingleData extends ThemeBaseData {
   next?: { title: string; permalink: string };
   attachmentUrl?: string;
   attachmentIsImage?: boolean;
+  /** CIDs the current visitor has liked (read from `like_<cid>` cookies). */
+  likedCids?: Set<number>;
 }
 
 const MONTHS = [

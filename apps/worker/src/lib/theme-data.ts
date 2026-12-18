@@ -34,6 +34,13 @@ export async function themeBaseData(c: Context<{ Bindings: Env }>, site: SiteCon
     ? themeConfig.sidebarBlock.filter((value): value is string => typeof value === "string")
     : [];
   const colorSchema = typeof themeConfig.colorSchema === "string" ? themeConfig.colorSchema : null;
+  // Robes stores its settings directly under `theme:robes` (the PHP theme's
+  // option names are used verbatim); other themes may nest under `robes`.
+  const robes = activeTheme === "robes"
+    ? themeConfig
+    : themeConfig.robes && typeof themeConfig.robes === "object"
+      ? (themeConfig.robes as Record<string, unknown>)
+      : undefined;
   return {
     urls,
     site: {
@@ -43,7 +50,7 @@ export async function themeBaseData(c: Context<{ Bindings: Env }>, site: SiteCon
       generator: site.options.getString("generator", "Typecho 1.3.1-rc"),
       timezone,
     },
-    theme: { logoUrl, sidebarBlock: blocks, colorSchema },
+    theme: { logoUrl, sidebarBlock: blocks, colorSchema, robes },
     pages: site.contents.listPublishedPages().map((page) => ({
       title: page.title,
       slug: page.slug,
@@ -62,10 +69,51 @@ export async function themeBaseData(c: Context<{ Bindings: Env }>, site: SiteCon
       permalink: `${urls.post(comment.cid)}#comment-${comment.coid}`,
     })),
     categories: site.contents.listCategories(),
+    tags: site.metas.listTags().map((tag) => ({ name: tag.name, slug: tag.slug, count: tag.count })),
     archives: site.contents.listMonthlyArchives(timezone),
     user: user ? { screenName: user.screenName || user.name } : null,
     archiveIsIndex: true,
   };
+}
+
+/** Whether the Robes theme is currently active. */
+export function isRobesTheme(site: SiteContext): boolean {
+  return site.options.getString("theme", "default") === "robes";
+}
+
+function counterValue(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number.parseInt(String(value ?? ""), 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/** Read view/like counters stored in the `fields` table (Robes convention). */
+export function robesCounters(site: SiteContext, cid: number): { views: number; likes: number } {
+  const values = site.fields.values(cid);
+  return { views: counterValue(values.views), likes: counterValue(values.likes) };
+}
+
+/** Attach view counters to a list of post view models for Robes cards. */
+export function attachRobesViews(site: SiteContext, posts: ThemePostView[]): void {
+  for (const post of posts) {
+    post.views = robesCounters(site, post.cid).views;
+  }
+}
+
+/** Increment the view counter once per visitor, mirroring incrementPostViews(). */
+export function incrementRobesViews(site: SiteContext, cid: number, alreadyViewed: boolean): number {
+  const current = robesCounters(site, cid).views;
+  if (alreadyViewed) return current;
+  const next = current + 1;
+  site.fields.set(cid, "views", "str", String(next));
+  return next;
+}
+
+/** Apply a like/unlike action and return the resulting count. */
+export function updateRobesLikes(site: SiteContext, cid: number, action: "do" | "undo"): number {
+  const current = robesCounters(site, cid).likes;
+  const next = action === "do" ? current + 1 : Math.max(0, current - 1);
+  site.fields.set(cid, "likes", "str", String(next));
+  return next;
 }
 
 export function adminName(site: SiteContext): string {
