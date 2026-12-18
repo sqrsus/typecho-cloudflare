@@ -12,7 +12,7 @@ interface AdminDocumentData extends AdminPageOptions {
   body: string;
 }
 
-function adminDocument(data: AdminDocumentData, title: string): string {
+export function adminDocument(data: AdminDocumentData, title: string): string {
   return `<!DOCTYPE HTML>
 <html><head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">

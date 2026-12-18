@@ -11,7 +11,12 @@ import { renderAdminPlaceholder, renderCategoriesPage, renderCategoryForm, rende
 import { createSessionToken, hashPassword } from "@typecho-cloudflare/core";
 import { setSessionCookies } from "../auth/session";
 import { getPasswordIterations } from "../auth/session";
-import { renderManagePage } from "../templates/admin-manage";
+import { renderCommentEdit, renderManagePage, type BulkButton, type StatusTab } from "../templates/admin-manage";
+import { renderMediaEdit } from "../templates/admin-media";
+import { renderPreviewPage } from "../templates/admin-preview";
+import { isImageAttachment } from "../db/contents";
+import { renderContent, stripMarkdownMarker } from "../lib/markdown";
+import { ROBES_OPTION_DEFAULTS } from "../templates/robes";
 
 type AppContext = Context<{ Bindings: Env }>;
 
@@ -46,6 +51,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>, site: SiteCont
   }
 
   app.post("/action/users-profile", (c) => profileAction(c, site));
+  app.post("/action/contents-attachment-edit", (c) => attachmentAction(c, site));
   app.post("/action/metas-category-edit", (c) => categoryAction(c, site));
   app.post("/action/metas-tag-edit", (c) => tagAction(c, site));
   app.get("/action/metas-category-edit", (c) => categoryAction(c, site));
@@ -68,6 +74,28 @@ async function writePage(c: AppContext, site: SiteContext, kind: "post" | "page"
   const categories = site.metas.listCategories();
   const refs = site.metas.listRefsForContents(row ? [row.cid] : [], "category");
   const tagRefs = row ? site.metas.listRefsForContents([row.cid], "tag").get(row.cid) ?? [] : [];
+  const fields = row
+    ? site.fields.list(row.cid).map((field) => {
+        const value = site.fields.decode(field);
+        return {
+          name: field.name,
+          type: field.type,
+          value: typeof value === "string" ? value : JSON.stringify(value ?? ""),
+        };
+      })
+    : [];
+  const attachments = row
+    ? site.contents.listAttachmentsForParent(row.cid).map((attachment) => ({
+        cid: attachment.cid,
+        title: attachment.title,
+        url: mediaPublicUrl(c, site, attachment.attachment.key),
+        isImage: isImageAttachment(attachment.attachment),
+        sizeLabel: `${Math.ceil(attachment.attachment.size / 1024)} KB`,
+      }))
+    : [];
+  const pages = site.db.all<{ cid: number; title: string }>(
+    `SELECT cid, title FROM typecho_contents WHERE type = 'page' AND status <> 'draft' ORDER BY created DESC LIMIT 200`,
+  ).filter((page) => page.cid !== cid);
   const csrf = await csrfTokenForSession(c.env.SESSION_SECRET, auth.token);
   c.header("Cache-Control", "no-store");
   return c.html(renderAdminWrite({
@@ -82,21 +110,125 @@ async function writePage(c: AppContext, site: SiteContext, kind: "post" | "page"
     dateValue: row && row.created > 0 ? formatDate(row.created, "Y-m-d H:i", site.options.getNumber("timezone", 28800)) : "",
     tagsValue: tagRefs.map((tag) => tag.name).join(","),
     editorSize: site.options.getNumber("editorSize", 350),
+    fields,
+    attachments,
+    pages,
+    parent: row?.parent ?? 0,
+    order: row?.order ?? 0,
+    template: row?.template ?? "",
+    autoSave: site.options.getBoolean("autoSave", false),
+  }));
+}
+
+function queryString(values: Record<string, string>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value) params.set(key, value);
+  }
+  return params.toString();
+}
+
+function buildStatusTabs(path: string, keywords: string, current: string, statuses: Array<{ value: string; label: string }>): StatusTab[] {
+  return statuses.map((status) => ({
+    label: status.label,
+    current: current === status.value,
+    href: `${path}?${queryString({ keywords, status: status.value })}`,
+  }));
+}
+
+function siteBaseUrl(c: AppContext, site: SiteContext): string {
+  return (site.options.getString("siteUrl", "") || new URL(c.req.url).origin).replace(/\/+$/, "");
+}
+
+function mediaPublicUrl(c: AppContext, site: SiteContext, key: string): string {
+  const base = c.env.MEDIA_PUBLIC_URL ?? siteBaseUrl(c, site);
+  return `${base.replace(/\/+$/, "")}/${key}`;
+}
+
+async function commentEditPage(c: AppContext, site: SiteContext, auth: { uid: number; screenName: string; token: string }, coid: number): Promise<Response> {
+  const row = site.comments.findById(coid);
+  if (!row) return c.redirect("/admin/manage-comments.php", 302);
+  const post = site.contents.findById(row.cid);
+  const csrf = await adminCsrf(c, auth.token);
+  const base = siteBaseUrl(c, site);
+  const postPermalink = post
+    ? post.type === "page"
+      ? `${base}/${encodeURIComponent(post.slug)}.html`
+      : `${base}/archives/${post.cid}/`
+    : base;
+  c.header("Cache-Control", "no-store");
+  return c.html(renderCommentEdit({
+    csrfToken: csrf,
+    screenName: auth.screenName,
+    siteTitle: site.options.getString("title", "Hello World"),
+    comment: {
+      coid: row.coid,
+      cid: row.cid,
+      author: row.author,
+      mail: row.mail ?? "",
+      url: row.url ?? "",
+      ip: row.ip ?? "",
+      agent: row.agent ?? "",
+      text: row.text,
+      status: row.status,
+      date: formatDate(row.created, "Y-m-d H:i", site.options.getNumber("timezone", 28800)),
+      parent: row.parent,
+    },
+    postTitle: post?.title ?? `内容 #${row.cid}`,
+    postPermalink,
+  }));
+}
+
+async function mediaEditPage(c: AppContext, site: SiteContext, auth: { uid: number; screenName: string; token: string }, cid: number): Promise<Response> {
+  const row = site.contents.findAttachment(cid);
+  if (!row) return c.redirect("/admin/manage-medias.php", 302);
+  const csrf = await adminCsrf(c, auth.token);
+  const parents = site.db.all<{ cid: number; title: string; type: string }>(
+    `SELECT cid, title, type FROM typecho_contents WHERE type IN ('post', 'page') ORDER BY created DESC LIMIT 200`,
+  );
+  c.header("Cache-Control", "no-store");
+  return c.html(renderMediaEdit({
+    csrfToken: csrf,
+    screenName: auth.screenName,
+    siteTitle: site.options.getString("title", "Hello World"),
+    attachment: {
+      cid: row.cid,
+      title: row.title,
+      name: row.attachment.name,
+      key: row.attachment.key,
+      type: row.attachment.type,
+      mime: row.attachment.mime,
+      size: row.attachment.size,
+      date: formatDate(row.created, "Y-m-d H:i", site.options.getNumber("timezone", 28800)),
+      parent: row.parent,
+      permalink: `${siteBaseUrl(c, site)}/attachment/${row.cid}/`,
+      publicUrl: mediaPublicUrl(c, site, row.attachment.key),
+      isImage: isImageAttachment(row.attachment),
+    },
+    parents,
   }));
 }
 
 async function managePage(c: AppContext, site: SiteContext, kind: "post" | "page" | "comment" | "media"): Promise<Response> {
   const auth = await requireAdmin(c, site);
   if (auth instanceof Response) return auth;
+  if (kind === "comment") {
+    const coid = Number.parseInt(c.req.query("coid") ?? "", 10) || 0;
+    if (coid > 0) return commentEditPage(c, site, auth, coid);
+  }
+  if (kind === "media") {
+    const cid = Number.parseInt(c.req.query("cid") ?? "", 10) || 0;
+    if (cid > 0) return mediaEditPage(c, site, auth, cid);
+  }
   const csrf = await csrfTokenForSession(c.env.SESSION_SECRET, auth.token);
   const page = Number.parseInt(c.req.query("page") ?? "", 10) || 1;
   const keywords = c.req.query("keywords") ?? "";
+  const statusFilter = c.req.query("status") ?? "";
   const pageSize = site.options.getNumber("pageSize", 10);
   let rows: Array<{ id: number; label: string; editUrl: string; date: string; status: string; extra: string }> = [];
   let total = 0;
   if (kind === "post" || kind === "page") {
-    const status = c.req.query("status") ?? "";
-    const result = site.contents.listAdmin(kind, { status, keywords, page, pageSize });
+    const result = site.contents.listAdmin(kind, { status: statusFilter, keywords, page, pageSize });
     total = result.total;
     rows = result.rows.map((row) => ({
       id: row.cid,
@@ -107,7 +239,7 @@ async function managePage(c: AppContext, site: SiteContext, kind: "post" | "page
       extra: String(row.commentsNum),
     }));
   } else if (kind === "comment") {
-    const result = site.comments.listAdmin({ status: c.req.query("status") ?? "", keyword: keywords, page, pageSize });
+    const result = site.comments.listAdmin({ status: statusFilter, keyword: keywords, page, pageSize });
     total = result.total;
     rows = result.rows.map((row) => ({
       id: row.coid,
@@ -128,20 +260,79 @@ async function managePage(c: AppContext, site: SiteContext, kind: "post" | "page
       extra: `${row.attachment.size} bytes`,
     }));
   }
+
+  let statusTabs: StatusTab[] = [];
+  let bulkAction: string | undefined;
+  let bulkButtons: BulkButton[] = [];
+  let itemName: "cid[]" | "coid[]" = "cid[]";
+  const listPath = kind === "post"
+    ? "/admin/manage-posts.php"
+    : kind === "page"
+      ? "/admin/manage-pages.php"
+      : kind === "comment"
+        ? "/admin/manage-comments.php"
+        : "/admin/manage-medias.php";
+  if (kind === "post" || kind === "page") {
+    statusTabs = buildStatusTabs(listPath, keywords, statusFilter, [
+      { value: "", label: "全部" },
+      { value: "publish", label: "已发布" },
+      { value: "draft", label: "草稿" },
+      { value: "waiting", label: "待审核" },
+      { value: "private", label: "私密" },
+      { value: "hidden", label: "隐藏" },
+    ]);
+    bulkAction = kind === "post" ? "/action/contents-post-edit" : "/action/contents-page-edit";
+    bulkButtons = [
+      { label: "删除", do: "delete", confirm: "确定删除所选内容吗？" },
+      { label: "标记为已发布", do: "mark", status: "publish" },
+      { label: "标记为待审核", do: "mark", status: "waiting" },
+      { label: "标记为私密", do: "mark", status: "private" },
+      { label: "标记为隐藏", do: "mark", status: "hidden" },
+    ];
+  } else if (kind === "comment") {
+    statusTabs = buildStatusTabs(listPath, keywords, statusFilter, [
+      { value: "", label: "全部" },
+      { value: "approved", label: "已通过" },
+      { value: "waiting", label: "待审核" },
+      { value: "spam", label: "垃圾" },
+    ]);
+    bulkAction = "/action/comments-edit";
+    itemName = "coid[]";
+    bulkButtons = [
+      { label: "通过", do: "approved" },
+      { label: "待审核", do: "waiting" },
+      { label: "标记垃圾", do: "spam" },
+      { label: "删除垃圾", do: "delete-spam", confirm: "确定删除全部垃圾评论吗？" },
+      { label: "删除", do: "delete", confirm: "确定删除所选评论吗？" },
+    ];
+  } else {
+    bulkAction = "/action/contents-attachment-edit";
+    bulkButtons = [{ label: "删除", do: "delete-many", confirm: "确定删除所选附件及其 R2 文件吗？此操作不可恢复。" }];
+  }
+
+  const baseQuery = queryString({ keywords, status: statusFilter });
   c.header("Cache-Control", "no-store");
   return c.html(renderManagePage({
     kind, csrfToken: csrf, screenName: auth.screenName, siteTitle: site.options.getString("title", "Hello World"),
-    rows, page, totalPages: Math.max(1, Math.ceil(total / pageSize)), keywords, statusFilter: c.req.query("status") ?? "",
+    rows, page, totalPages: Math.max(1, Math.ceil(total / pageSize)), keywords, statusFilter,
+    statusTabs, bulkAction, bulkButtons, itemName, baseQuery,
   }));
 }
 
 /** Bulk mark/delete for posts/pages used by the manage-* screens. */
-export async function contentEditAction(c: AppContext, site: SiteContext, kind: "post" | "page"): Promise<Response> {
+export async function contentEditAction(
+  c: AppContext,
+  site: SiteContext,
+  kind: "post" | "page",
+  parsedForm?: Record<string, string[]>,
+): Promise<Response> {
   const auth = await requireAdmin(c, site);
   if (auth instanceof Response) return auth;
-  const verified = await verifyActionToken(c, site, auth.token);
-  if (verified instanceof Response) return verified;
-  const values = verified.form;
+  const values = parsedForm ?? (await readFormValues(c));
+  const supplied = values["_"]?.[0] ?? c.req.query("_") ?? "";
+  if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, auth.token, supplied))) {
+    return c.html("Forbidden", 403);
+  }
   const doValue = c.req.query("do") ?? values.do?.[0] ?? "";
   const cids = (values["cid[]"] ?? []).map((value) => Number.parseInt(value, 10)).filter((value) => value > 0);
   if (doValue === "delete") {
@@ -165,7 +356,7 @@ export async function handleContentEdit(c: AppContext, site: SiteContext, kind: 
   const form = await readFormValues(c);
   const doValue = c.req.query("do") ?? form.do?.[0] ?? "";
   if (doValue === "mark" || doValue === "delete") {
-    return contentEditAction(c, site, kind);
+    return contentEditAction(c, site, kind, form);
   }
   const token = form["_"]?.[0] ?? c.req.query("_") ?? "";
   if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, session.token, token))) {
@@ -186,13 +377,17 @@ export async function handleContentEdit(c: AppContext, site: SiteContext, kind: 
     date: form.date?.[0] ?? "",
     order: Number.parseInt(form.order?.[0] ?? "", 10) || 0,
     template: form.template?.[0] ?? "",
-    parent: 0,
+    parent: Number.parseInt(form.parent?.[0] ?? "", 10) || 0,
     allowComment: form.allowComment?.[0] === "1",
     allowPing: form.allowPing?.[0] === "1",
     allowFeed: form.allowFeed?.[0] === "1",
     categories: (form["category[]"] ?? []).map((value) => Number.parseInt(value, 10)).filter((value) => value > 0),
     tags: form.tags?.[0] ?? "",
-    fields: Object.fromEntries(Object.entries(form).filter(([key]) => key.startsWith("fields[") && key.endsWith("]"))),
+    fields: Object.fromEntries(
+      Object.entries(form)
+        .filter(([key]) => key.startsWith("fields[") && key.endsWith("]"))
+        .map(([key, value]) => [key.slice("fields[".length, -1), value]),
+    ),
   });
   site.cache.invalidateContent(site.options.getString("siteUrl", ""), result.cid, "content.saved");
   recordAudit(site.db, "content.saved", session.user.name, { cid: result.cid, type: kind, status: result.status });
@@ -461,8 +656,9 @@ async function themesPage(c: AppContext, site: SiteContext): Promise<Response> {
     siteTitle: site.options.getString("title", "Hello World"),
     active: "manage",
     themes: [
-      { name: "default", title: "Default", author: "Typecho Team", version: "1.2", description: "默认主题", active: active !== "classic-22", screen: "/usr/themes/default/screenshot.png" },
+      { name: "default", title: "Default", author: "Typecho Team", version: "1.2", description: "默认主题", active: active !== "classic-22" && active !== "robes", screen: "/usr/themes/default/screenshot.png" },
       { name: "classic-22", title: "Classic 22", author: "Typecho Team", version: "1.0", description: "Classic 22 主题", active: active === "classic-22", screen: "/usr/themes/classic-22/screenshot.png" },
+      { name: "robes", title: "Robes", author: "Robes", version: "1.1", description: "平凡的日子也是限量版 · 社交风格主题", active: active === "robes", screen: "/usr/themes/robes/screenshot.png" },
     ],
   }));
 }
@@ -475,7 +671,7 @@ async function themesAction(c: AppContext, site: SiteContext): Promise<Response>
   const supplied = form["_"]?.[0] ?? params.get("_") ?? "";
   if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, auth.token, supplied))) return c.html("Forbidden", 403);
   const change = params.get("change");
-  if (change === "default" || change === "classic-22") {
+  if (change === "default" || change === "classic-22" || change === "robes") {
     const oldTheme = site.options.getString("theme", "default");
     if (oldTheme !== change) {
       site.db.run("DELETE FROM typecho_options WHERE name = ? AND user = 0", `theme:${oldTheme}`);
@@ -540,6 +736,79 @@ async function commentsAction(c: AppContext, site: SiteContext): Promise<Respons
   }
   site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "comment.moderated");
   return redirectBack(c, "/admin/manage-comments.php");
+}
+
+async function attachmentAction(c: AppContext, site: SiteContext): Promise<Response> {
+  const auth = await requireAdmin(c, site);
+  if (auth instanceof Response) return auth;
+  const verified = await verifyActionToken(c, site, auth.token);
+  if (verified instanceof Response) return verified;
+  const values = verified.form;
+  const doValue = c.req.query("do") ?? values.do?.[0] ?? "";
+  const single = Number.parseInt(values.cid?.[0] ?? c.req.query("cid") ?? "", 10) || 0;
+  const cids = (values["cid[]"] ?? []).map((value) => Number.parseInt(value, 10)).filter((value) => value > 0);
+
+  if (doValue === "update") {
+    const existing = single > 0 ? site.contents.findAttachment(single) : undefined;
+    if (!existing) return c.redirect("/admin/manage-medias.php", 302);
+    const title = (values.title?.[0] ?? "").trim();
+    if (title) site.contents.updateTitle(single, title);
+    const parentRaw = values.parent?.[0];
+    if (parentRaw !== undefined) {
+      const parent = Number.parseInt(parentRaw, 10) || 0;
+      site.contents.setAttachmentParent(single, parent > 0 ? parent : 0);
+    }
+    recordAudit(site.db, "upload.updated", auth.screenName, { cid: single });
+    return redirectBack(c, "/admin/manage-medias.php");
+  }
+
+  if (doValue === "delete" || doValue === "delete-many") {
+    const targets = cids.length > 0 ? cids : single > 0 ? [single] : [];
+    if (targets.length === 0) return c.redirect("/admin/manage-medias.php", 302);
+    const deleted: number[] = [];
+    for (const cid of targets) {
+      const row = site.contents.findAttachment(cid);
+      if (!row) continue;
+      const key = row.attachment.key;
+      if (key) {
+        if (!key.startsWith("usr/uploads/")) {
+          return c.html("拒绝删除上传目录之外的 R2 对象", 400);
+        }
+        try {
+          await c.env.MEDIA.delete(key);
+        } catch (error) {
+          console.error("R2 delete failed", error);
+          return c.html("删除失败：R2 对象未能删除，数据库记录已保留。", 502);
+        }
+      }
+      site.contents.delete(cid);
+      deleted.push(cid);
+    }
+    site.cache.invalidate(site.options.getString("siteUrl", ""), ["/"], "media.deleted");
+    recordAudit(site.db, "upload.deleted", auth.screenName, { cids: deleted });
+    return redirectBack(c, "/admin/manage-medias.php");
+  }
+
+  return c.redirect("/admin/manage-medias.php", 302);
+}
+
+export async function previewAction(c: AppContext, site: SiteContext): Promise<Response> {
+  const session = await getAuthenticatedSession(c, site.users);
+  if (!session) return c.html("Forbidden", 403);
+  const form = await readFormValues(c);
+  const token = form["_"]?.[0] ?? c.req.query("_") ?? "";
+  if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, session.token, token))) {
+    return c.html("Forbidden", 403);
+  }
+  const source = stripMarkdownMarker(form.text?.[0] ?? "");
+  const markdown = form.markdown?.[0] === "1" && site.options.getBoolean("markdown", true);
+  const rendered = renderContent(source, markdown);
+  c.header("Cache-Control", "no-store");
+  return c.html(renderPreviewPage({
+    siteTitle: site.options.getString("title", "Hello World"),
+    title: (form.title?.[0] ?? "").trim() || "未命名文档",
+    bodyHtml: rendered.rendered,
+  }));
 }
 
 async function placeholderPage(c: AppContext, site: SiteContext, file: string): Promise<Response> {
@@ -687,7 +956,54 @@ async function optionsThemePage(c: AppContext, site: SiteContext): Promise<Respo
       ],
     },
   ];
-  if (theme !== "classic-22") {
+  if (theme === "robes") {
+    const robesValue = (key: keyof typeof ROBES_OPTION_DEFAULTS): string =>
+      typeof config[key] === "string" ? (config[key] as string) : ROBES_OPTION_DEFAULTS[key];
+    const yesNo = [
+      { value: "1", label: "开启" },
+      { value: "0", label: "关闭" },
+    ];
+    fields.push(
+      { name: "blogName", label: "博客名称", type: "text", value: robesValue("blogName") },
+      { name: "logoImage", label: "Logo 图片", type: "text", value: robesValue("logoImage") },
+      { name: "footerText", label: "底部版权", type: "text", value: robesValue("footerText") },
+      { name: "icpText", label: "备案信息", type: "text", value: robesValue("icpText") },
+      { name: "accentColor", label: "强调色", type: "text", value: robesValue("accentColor") },
+      { name: "bgColor", label: "背景色", type: "text", value: robesValue("bgColor") },
+      { name: "cardStyle", label: "卡片风格", type: "select", value: robesValue("cardStyle"), options: [
+        { value: "social", label: "社交风格" }, { value: "simple", label: "简约风格" },
+      ] },
+      { name: "darkMode", label: "深色模式", type: "select", value: robesValue("darkMode"), options: [
+        { value: "auto", label: "跟随系统" }, { value: "light", label: "默认浅色" },
+        { value: "dark", label: "默认深色" }, { value: "switch", label: "用户切换" },
+      ] },
+      { name: "stickyPostIds", label: "置顶文章 ID", type: "text", value: robesValue("stickyPostIds") },
+      { name: "showImageCount", label: "首页图片数量", type: "select", value: robesValue("showImageCount"), options: [
+        { value: "9", label: "最多 9 张" }, { value: "6", label: "最多 6 张" },
+        { value: "4", label: "最多 4 张" }, { value: "0", label: "不限制" },
+      ] },
+      { name: "enableHitokoto", label: "首页一言", type: "select", value: robesValue("enableHitokoto"), options: yesNo },
+      { name: "enableSortTabs", label: "排序切换", type: "select", value: robesValue("enableSortTabs"), options: yesNo },
+      { name: "enableTOC", label: "文章目录", type: "select", value: robesValue("enableTOC"), options: yesNo },
+      { name: "enablePJAX", label: "PJAX 无刷新", type: "select", value: robesValue("enablePJAX"), options: yesNo },
+      { name: "enableLightbox", label: "图片灯箱", type: "select", value: robesValue("enableLightbox"), options: yesNo },
+      { name: "enablePostNav", label: "上下篇导航", type: "select", value: robesValue("enablePostNav"), options: yesNo },
+      { name: "showSidebarCategories", label: "侧边栏分类", type: "select", value: robesValue("showSidebarCategories"), options: yesNo },
+      { name: "showSidebarTags", label: "侧边栏标签", type: "select", value: robesValue("showSidebarTags"), options: yesNo },
+      { name: "enableLinkCheck", label: "友链检测", type: "select", value: robesValue("enableLinkCheck"), options: yesNo },
+      { name: "borderRadius", label: "圆角大小", type: "select", value: robesValue("borderRadius"), options: [
+        { value: "small", label: "小 (8px)" }, { value: "medium", label: "中 (14px)" }, { value: "large", label: "大 (20px)" },
+      ] },
+      { name: "topbarHeight", label: "顶栏高度", type: "select", value: robesValue("topbarHeight"), options: [
+        { value: "compact", label: "紧凑" }, { value: "standard", label: "标准" }, { value: "loose", label: "宽松" },
+      ] },
+      { name: "postAvatar", label: "文章页头像", type: "text", value: robesValue("postAvatar") },
+      { name: "faviconUrl", label: "Favicon", type: "text", value: robesValue("faviconUrl") },
+      { name: "ogImage", label: "默认分享图", type: "text", value: robesValue("ogImage") },
+      { name: "customCSS", label: "自定义 CSS", type: "textarea", value: robesValue("customCSS") },
+      { name: "customJS", label: "自定义 JS", type: "textarea", value: robesValue("customJS") },
+    );
+  } else if (theme !== "classic-22") {
     fields.push({
       name: "sidebarBlock",
       label: "侧边栏", type: "checkbox", value: Array.isArray(config.sidebarBlock) ? (config.sidebarBlock as string[]).join(",") : "",
@@ -720,7 +1036,11 @@ async function optionsThemeAction(c: AppContext, site: SiteContext): Promise<Res
   patch.logoUrl = (form.logoUrl?.[0] ?? "").trim();
   const color = form.colorSchema?.[0] ?? "";
   patch.colorSchema = color ? color : null;
-  if (theme !== "classic-22") {
+  if (theme === "robes") {
+    for (const key of Object.keys(ROBES_OPTION_DEFAULTS) as Array<keyof typeof ROBES_OPTION_DEFAULTS>) {
+      patch[key] = (form[key]?.[0] ?? ROBES_OPTION_DEFAULTS[key]).trim();
+    }
+  } else if (theme !== "classic-22") {
     patch.sidebarBlock = form["sidebarBlock[]"] ?? [];
   }
   site.options.setMany({ [`theme:${theme}`]: patch });

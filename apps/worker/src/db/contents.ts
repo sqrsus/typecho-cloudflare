@@ -376,6 +376,15 @@ export class ContentsRepository {
     }
   }
 
+  updateTitle(cid: number, title: string): void {
+    this.db.run(
+      "UPDATE typecho_contents SET title = ?, modified = ? WHERE cid = ?",
+      title,
+      Math.floor(Date.now() / 1000),
+      cid,
+    );
+  }
+
   updateSlug(cid: number, slug: string): void {
     this.db.run("UPDATE typecho_contents SET slug = ? WHERE cid = ?", slug, cid);
   }
@@ -418,10 +427,6 @@ export class ContentsRepository {
     } else if (filter.status === "publish" || filter.status === "hidden" || filter.status === "private") {
       where.push("c.status = ?");
       bindings.push(filter.status);
-    } else if (type === "post") {
-      where.push("c.status NOT IN ('waiting', 'draft')");
-    } else {
-      where.push("c.status NOT IN ('draft')");
     }
 
     const keyword = (filter.keywords ?? "").trim();

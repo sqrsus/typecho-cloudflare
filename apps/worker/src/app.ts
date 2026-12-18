@@ -7,7 +7,7 @@ import { registerPublicRoutes } from "./routes/public";
 import { registerCommentRoutes } from "./routes/comments";
 import { registerUploadRoutes } from "./routes/upload";
 import { registerFeedRoutes } from "./routes/feed";
-import { registerAdminRoutes, handleContentEdit } from "./routes/admin";
+import { registerAdminRoutes, handleContentEdit, previewAction } from "./routes/admin";
 import type { SiteContext } from "./site-context";
 import { renderNotFound } from "./templates/admin-login";
 
@@ -24,6 +24,7 @@ export function createApp(site: SiteContext): Hono<{ Bindings: Env }> {
   registerAdminRoutes(app, site);
   app.post("/action/contents-post-edit", (c) => handleContentEdit(c, site, "post"));
   app.post("/action/contents-page-edit", (c) => handleContentEdit(c, site, "page"));
+  app.post("/action/contents-preview", (c) => previewAction(c, site));
   registerOpsRoutes(app, site);
 
   app.notFound((c) => {

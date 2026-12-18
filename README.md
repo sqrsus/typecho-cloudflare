@@ -49,6 +49,15 @@
   评论、分类、标签、附件的实时计数，以及最近文章/评论列表。
 - **草稿**：“保存草稿”会以 `draft` 状态存储（对公开站点隐藏），可通过
   `/admin/manage-posts.php?status=draft` 管理，并可在稍后从编辑器发布。
+- **列表批量操作**：文章/页面/评论/文件列表支持状态筛选标签、全选、批量标记
+  （发布/待审核/私密/隐藏）、批量删除、删除垃圾评论；评论行内可直接通过、标记垃圾或删除。
+- **评论编辑**：`/admin/manage-comments.php?coid=` 提供单条评论的查看、编辑、
+  状态切换、删除以及管理员回复表单。
+- **媒体管理**：`/admin/manage-medias.php?cid=` 可查看附件详情、修改标题与归属、
+  同扩展名替换文件；删除附件会同步删除 R2 对象（仅限 `usr/uploads/` 前缀，失败时保留数据库记录）。
+- **写作增强**：写文章/页面支持自定义字段、页面父级/排序/模板选择（模板字段仅保存，
+  内置主题暂不消费）、当前文章附件面板与一键插入 Markdown 链接/图片、
+  服务端预览（`POST /action/contents-preview`）以及基于 localStorage 的自动保存与恢复。
 - **钩子分发**：`content.render.before/after` 过滤器包裹 Markdown 渲染，
   `render.before/after` 包裹归档/单页 HTML；`content.saved` 驱动缓存失效。
 - **Durable Object SQLite 模式**，带仅向前迁移（`schema_version`）以及
