@@ -18,7 +18,7 @@ describe("password hashing", () => {
     const hash = await hashPassword("correct horse battery staple", { iterations: 1000 });
     expect(hash.startsWith("pbkdf2_sha256$1000$")).toBe(true);
     expect(parsePasswordIterations(hash)).toBe(1000);
-    const ok = await verifyPassword("correct horse battery staple", hash, { iterations: 210000 });
+    const ok = await verifyPassword("correct horse battery staple", hash, { iterations: 100000 });
     expect(ok.valid).toBe(true);
     expect(ok.needsRehash).toBe(true);
 
@@ -45,6 +45,7 @@ describe("password hashing", () => {
 
   it("rejects out-of-range iteration counts and tampered hashes", async () => {
     await expect(hashPassword("password", { iterations: 10 })).rejects.toThrow(RangeError);
+    await expect(hashPassword("password", { iterations: 100001 })).rejects.toThrow(RangeError);
     const hash = await hashPassword("password", { iterations: 1000 });
     const tampered = hash.slice(0, -2) + (hash.endsWith("AA") ? "BB" : "AA");
     expect((await verifyPassword("password", tampered, { iterations: 1000 })).valid).toBe(false);

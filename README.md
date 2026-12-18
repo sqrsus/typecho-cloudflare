@@ -151,6 +151,9 @@ endpoint returns 404.
 - `apps/worker/public/admin/js/timepicker.js` was patched to remove a runtime `eval()` used
   for `time:*` inline attributes; it now parses values with `JSON.parse` and falls back to
   the raw string. See `NOTICE.md`.
+- PBKDF2-HMAC-SHA256 is capped at **100000 iterations** (`DEFAULT_PBKDF2_ITERATIONS` and
+  `PBKDF2_ITERATIONS` variable) because Cloudflare Workers' production WebCrypto rejects
+  iteration counts above 100000.
 - `npm run check:no-eval` scans `apps/worker/src`, `apps/worker/public`,
   `packages/core/src`, and `packages/ext/src` for `eval`, `new Function`, and `Function(`.
 

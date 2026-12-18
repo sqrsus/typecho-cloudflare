@@ -1,36 +1,40 @@
 {
-  "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "typecho-cloudflare",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-12-16",
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS"
-  },
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "SITE",
-        "class_name": "SiteDO"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["SiteDO"]
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "typecho-media"
-    }
-  ],
-  "vars": {
-    "PBKDF2_ITERATIONS": "210000"
-  },
-  "observability": {
-    "enabled": true
-  }
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "typecho-cloudflare",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-16",
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "SITE",
+				"class_name": "SiteDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"SiteDO"
+			]
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "typecho-media"
+		}
+	],
+	"vars": {
+		"PBKDF2_ITERATIONS": "100000",
+		"SITE_URL": "https://bk.cdplus.org",
+		"MEDIA_PUBLIC_URL": "https://m.cdplus.org"
+	},
+	"observability": {
+		"enabled": true
+	}
 }

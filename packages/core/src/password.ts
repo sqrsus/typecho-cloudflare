@@ -10,12 +10,16 @@ import { base64UrlToBytes, bytesToBase64Url, constantTimeEqual, randomBytes } fr
  * Format: pbkdf2_sha256$<iterations>$<salt base64url>$<derived key base64url>
  * Iterations are part of the stored value, so a future cost increase can rehash
  * transparently at the next successful login instead of locking the admin out.
+ *
+ * Cloudflare Workers production WebCrypto rejects PBKDF2 iteration counts
+ * above 100000 ("iteration counts above 100000 are not supported"), so both
+ * the default and maximum are capped at 100000.
  */
 
 export const PASSWORD_ALGORITHM = "pbkdf2_sha256";
-export const DEFAULT_PBKDF2_ITERATIONS = 210_000;
+export const DEFAULT_PBKDF2_ITERATIONS = 100_000;
 export const MIN_PBKDF2_ITERATIONS = 1_000;
-export const MAX_PBKDF2_ITERATIONS = 1_000_000;
+export const MAX_PBKDF2_ITERATIONS = 100_000;
 
 const SALT_BYTES = 16;
 const DERIVED_BITS = 256;
