@@ -22,7 +22,8 @@ import {
 import type { Env } from "../env";
 import { getClientIp, readForm } from "../lib/form";
 import type { SiteContext } from "../site-context";
-import { renderAdminDashboard } from "../templates/admin-dashboard";
+import { renderAdminPlaceholder } from "../templates/admin-pages";
+import { csrfTokenForSession } from "../auth/csrf";
 import { renderForbidden, renderLoginPage } from "../templates/admin-login";
 
 const LOGIN_WINDOW_SECONDS = 15 * 60;
@@ -190,14 +191,18 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
       const referer = new URL(c.req.url).pathname + new URL(c.req.url).search;
       return c.redirect(`/admin/login.php?referer=${encodeURIComponent(referer)}`, 302);
     }
+    const csrf = await csrfTokenForSession(c.env.SESSION_SECRET, session.token);
     c.header("Cache-Control", "no-store");
     return c.html(
-      renderAdminDashboard({
-        title: site.options.getString("title", "Hello World"),
-        screenName: session.user.screenName || session.user.name,
-        siteUrl: site.options.getString("siteUrl", new URL(c.req.url).origin),
-        logoutUrl: "/admin/logout.php",
-      }),
+      renderAdminPlaceholder(
+        {
+          csrfToken: csrf,
+          screenName: session.user.screenName || session.user.name,
+          siteTitle: site.options.getString("title", "Hello World"),
+        },
+        "控制面板",
+        "欢迎回来",
+      ),
     );
   };
 

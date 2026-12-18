@@ -63,7 +63,7 @@ export interface ThemePagination {
 export interface ThemeBaseData {
   urls: ThemeUrls;
   site: ThemeSite;
-  theme: { logoUrl: string; sidebarBlock: string[] };
+  theme: { logoUrl: string; sidebarBlock: string[]; colorSchema: string | null };
   pages: Array<{ title: string; slug: string; permalink: string }>;
   recentPosts: Array<{ cid: number; title: string; permalink: string }>;
   recentComments: Array<{

@@ -19,6 +19,36 @@ import {
   type ThemeSingleData,
   type ThemePagination,
 } from "../templates/theme";
+import { renderClassicArchive, renderClassicNotFound, renderClassicSingle } from "../templates/classic";
+
+function activeTheme(site: SiteContext): "default" | "classic-22" {
+  return site.options.getString("theme", "default") === "classic-22" ? "classic-22" : "default";
+}
+
+function renderArchiveHtml(data: ThemeArchiveData, site: SiteContext): string {
+  return activeTheme(site) === "classic-22"
+    ? renderClassicArchive(data, data.theme.colorSchema)
+    : renderArchivePage(data);
+}
+
+function renderSingleHtml(data: ThemeSingleData, site: SiteContext): string {
+  return activeTheme(site) === "classic-22"
+    ? renderClassicSingle(data, data.theme.colorSchema)
+    : renderSinglePage(data);
+}
+
+function renderNotFoundHtml(data: Awaited<ReturnType<typeof themeBaseData>>, site: SiteContext): string {
+  if (activeTheme(site) === "classic-22") {
+    const archive: ThemeArchiveData = {
+      ...data,
+      archive: { title: "页面没找到", description: data.site.description, type: "404", url: data.urls.site, feedUrl: data.urls.feed },
+      posts: [],
+      pagination: { current: 1, total: 0, items: [] },
+    };
+    return renderClassicNotFound(archive, data.theme.colorSchema);
+  }
+  return renderNotFoundPage(data);
+}
 
 function parsePage(value: string | undefined): number | null {
   if (!value || !/^\d{1,6}$/.test(value)) return null;
@@ -28,7 +58,7 @@ function parsePage(value: string | undefined): number | null {
 
 async function notFound(c: Context<{ Bindings: Env }>, site: SiteContext): Promise<Response> {
   c.header("Cache-Control", "no-store");
-  return c.html(renderNotFoundPage(await themeBaseData(c, site)), 404);
+  return c.html(renderNotFoundHtml(await themeBaseData(c, site), site), 404);
 }
 
 function escapeHtml(value: unknown): string {
@@ -129,7 +159,7 @@ async function renderIndex(c: Context<{ Bindings: Env }>, site: SiteContext, pag
     },
   };
   c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderArchivePage(archive));
+  return c.html(renderArchiveHtml(archive, site));
 }
 
 async function categoryRoute(c: Context<{ Bindings: Env }>, site: SiteContext, page: number): Promise<Response> {
@@ -232,7 +262,7 @@ async function renderArchive(
     },
   };
   c.header("Cache-Control", viewer ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderArchivePage(archive));
+  return c.html(renderArchiveHtml(archive, site));
 }
 
 export function registerPublicRoutes(app: Hono<{ Bindings: Env }>, site: SiteContext): void {
@@ -387,5 +417,5 @@ async function renderSingle(
   };
   c.header("Cache-Control", user ? "private, no-store" : "public, max-age=60, s-maxage=60");
   c.header("Cache-Control", user ? "private, no-store" : "public, max-age=60, s-maxage=60");
-  return c.html(renderSinglePage(single));
+  return c.html(renderSingleHtml(single, site));
 }

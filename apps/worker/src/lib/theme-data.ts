@@ -27,11 +27,13 @@ export async function themeBaseData(c: Context<{ Bindings: Env }>, site: SiteCon
   const urls = siteUrls(c, site);
   const timezone = timezoneOf(site);
   const user = await getAuthenticatedUser(c, site.users);
-  const themeConfig = site.options.get<Record<string, unknown>>("theme:default") ?? {};
+  const activeTheme = site.options.getString("theme", "default");
+  const themeConfig = site.options.get<Record<string, unknown>>(`theme:${activeTheme}`) ?? {};
   const logoUrl = typeof themeConfig.logoUrl === "string" ? themeConfig.logoUrl : "";
   const blocks = Array.isArray(themeConfig.sidebarBlock)
     ? themeConfig.sidebarBlock.filter((value): value is string => typeof value === "string")
     : [];
+  const colorSchema = typeof themeConfig.colorSchema === "string" ? themeConfig.colorSchema : null;
   return {
     urls,
     site: {
@@ -41,7 +43,7 @@ export async function themeBaseData(c: Context<{ Bindings: Env }>, site: SiteCon
       generator: site.options.getString("generator", "Typecho 1.3.1-rc"),
       timezone,
     },
-    theme: { logoUrl, sidebarBlock: blocks },
+    theme: { logoUrl, sidebarBlock: blocks, colorSchema },
     pages: site.contents.listPublishedPages().map((page) => ({
       title: page.title,
       slug: page.slug,

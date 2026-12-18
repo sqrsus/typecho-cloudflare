@@ -100,6 +100,18 @@ export class UsersRepository {
     return row?.sessionVersion ?? 0;
   }
 
+  updateProfile(uid: number, input: { mail?: string; screenName?: string; url?: string }): void {
+    const existing = this.findByUid(uid);
+    if (!existing) return;
+    this.db.run(
+      "UPDATE typecho_users SET mail = ?, screenName = ?, url = ? WHERE uid = ?",
+      input.mail ?? existing.mail,
+      input.screenName ?? existing.screenName,
+      input.url ?? existing.url,
+      uid,
+    );
+  }
+
   updateLogin(uid: number, now: number, authCode = ""): void {
     this.db.run(
       "UPDATE typecho_users SET logged = ?, authCode = ? WHERE uid = ?",

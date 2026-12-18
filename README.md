@@ -7,11 +7,10 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
 - R2 free tier for uploads and future backups
 - No KV, D1, Queues, or Workers Paid features
 
-> **Status: Phase 2 vertical slice.** Install → login → write posts/pages → default-theme
-> rendering → comments → R2 uploads → Feed → Admin write/manage screens are implemented and
-> tested. Some Admin pages (profile/settings/plugins/etc.) remain read-only placeholders,
-> and phase 3+ items such as operational backups are still pending. See the port plan for the
-> full roadmap.
+> **Status: Phase 3/4 slice.** Install → login → write posts/pages → bundled themes
+> (`default`, `classic-22`) → comments → R2 uploads → Feed → Admin write/manage, profile,
+> categories/tags, comments moderation, themes and options screens are implemented and tested.
+> Remaining DDL/backup hardening and ops items are tracked in the port plan.
 
 ## What works now
 
@@ -24,13 +23,20 @@ A Cloudflare Workers port of [Typecho](https://typecho.org) `1.3.1-rc`, designed
   - Login rate limiting before KDF work
   - CSRF tokens bound to a seed cookie for unauthenticated forms
   - Optional open-redirect-safe `referer` handling
-- **Public default theme**: index, `/archives/:cid/`, `/:slug.html`, `/category/:slug/`,
-  `/tag/:slug/`, `/author/:uid/`, `/search/:keywords/`, date archives, `/attachment/:cid/`,
-  password-protected post form, threaded comments and prev/next links. Original DOM,
-  classes and stylesheet links are preserved.
-- **Write & manage**: `/admin/write-post.php`, `/admin/write-page.php`,
-  `/admin/manage-{posts,pages,comments,medias}.php` with the original admin menu/CSS,
-  CSRF protection, status/category/tag/markdown/slug handling and bulk list screens.
+- **Bundled themes**: `default` and `classic-22` with switching via Admin → 外观
+  (`/admin/themes.php`, `GET /action/themes-edit?change=...`). Public routes: index,
+  `/archives/:cid/`, `/:slug.html`, `/category/:slug/`, `/tag/:slug/`, `/author/:uid/`,
+  `/search/:keywords/`, date archives, `/attachment/:cid/`, password-protected post form,
+  threaded comments and prev/next links. Original DOM, classes and stylesheet links are
+  preserved.
+- **Admin UI**: dashboard, write/manage posts & pages, media list, comments moderation
+  (`/action/comments-edit`), categories (`/admin/manage-categories.php`,
+  `/admin/category.php`, `/action/metas-category-edit`), tags (`/admin/manage-tags.php`,
+  `/action/metas-tag-edit`), profile with password change (`/admin/profile.php`,
+  `/action/users-profile`), themes and theme options (`/admin/options-theme.php`),
+  general/discussion/reading/permalink options (`/admin/options-*.php`,
+  `/action/options-*`), plus read-only placeholder pages (plugins, backup, upgrade,
+  theme-editor, users, register) keeping the original admin menu/CSS and CSRF checks.
 - **Comments**: `POST /archives/:cid/comment` with validation, interval and whitelist/moderation
   rules, remembered cookies and threaded rendering; comment counts are kept in sync.
 - **Uploads**: `POST /action/upload` stores files in R2 under `usr/uploads/YYYY/MM/`,

@@ -109,6 +109,24 @@ export class MetasRepository {
     return row.mid;
   }
 
+  deleteCategoryAndReassign(mid: number): void {
+    this.db.transactionSync(() => {
+      const existing = this.findById(mid);
+      if (!existing) return;
+      this.db.run("DELETE FROM typecho_relationships WHERE mid = ?", mid);
+      this.db.run("UPDATE typecho_metas SET parent = ? WHERE parent = ?", existing.parent, mid);
+      this.db.run("DELETE FROM typecho_metas WHERE mid = ?", mid);
+    });
+  }
+
+  listCategoriesWithCounts(): Array<MetaRecord & { childrenCount: number }> {
+    return this.db.all<MetaRecord & { childrenCount: number }>(
+      `SELECT ${META_COLUMNS},
+              (SELECT COUNT(*) FROM typecho_metas ch WHERE ch.type = 'category' AND ch.parent = typecho_metas.mid) AS childrenCount
+         FROM typecho_metas WHERE type = 'category' ORDER BY "order" ASC, mid ASC`,
+    );
+  }
+
   update(
     mid: number,
     input: { name?: string; slug?: string; description?: string; order?: number; parent?: number },
@@ -120,7 +138,7 @@ export class MetasRepository {
     if (slug !== existing.slug) {
       let candidate = slug;
       let suffix = 1;
-      while (this.findBySlug(existing.type as "category" | "tag", candidate)) {
+      while (this.slugExistsExcluding(existing.type as "category" | "tag", candidate, mid)) {
         suffix += 1;
         candidate = `${slug}-${suffix}`;
       }
@@ -235,6 +253,64 @@ export class MetasRepository {
       if (tag) result.push(tag);
     }
     return result;
+  }
+
+  findByNameOrSlug(type: "category" | "tag", name: string): MetaRecord | undefined {
+    return this.findByName(type, name) ?? this.findBySlug(type, name);
+  }
+
+  slugExistsExcluding(type: "category" | "tag", slug: string, excludeMid = 0): boolean {
+    const row = this.db.one<{ mid: number }>(
+      "SELECT mid FROM typecho_metas WHERE type = ? AND slug = ? AND mid <> ? LIMIT 1",
+      type,
+      slug,
+      excludeMid,
+    );
+    return Boolean(row);
+  }
+
+  childCategories(parent: number): MetaRecord[] {
+    return this.db.all<MetaRecord>(
+      `SELECT ${META_COLUMNS} FROM typecho_metas WHERE type = 'category' AND parent = ? ORDER BY "order" ASC, mid ASC`,
+      parent,
+    );
+  }
+
+  /** Merge source mids into target mid, moving content relationships and child parents. */
+  mergeInto(targetMid: number, sourceMids: readonly number[]): void {
+    this.db.transactionSync(() => {
+      for (const source of sourceMids) {
+        if (source === targetMid) continue;
+        const cids = this.db
+          .all<{ cid: number }>("SELECT cid FROM typecho_relationships WHERE mid = ?", source)
+          .map((row) => row.cid);
+        this.db.run("DELETE FROM typecho_relationships WHERE mid = ?", source);
+        for (const cid of cids) {
+          this.db.run("INSERT OR IGNORE INTO typecho_relationships (cid, mid) VALUES (?, ?)", cid, targetMid);
+        }
+        this.db.run("UPDATE typecho_metas SET parent = ? WHERE parent = ?", targetMid, source);
+        this.db.run("DELETE FROM typecho_metas WHERE mid = ?", source);
+      }
+      this.refreshCount(targetMid);
+    });
+  }
+
+  updateOrder(orderedMids: readonly number[]): void {
+    this.db.transactionSync(() => {
+      orderedMids.forEach((mid, index) => {
+        this.db.run("UPDATE typecho_metas SET \"order\" = ? WHERE mid = ?", index + 1, mid);
+      });
+    });
+  }
+
+  countPublishedInCategory(mid: number): number {
+    const row = this.db.one<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM typecho_relationships r
+         JOIN typecho_contents c ON c.cid = r.cid
+        WHERE r.mid = ? AND c.type = 'post' AND c.status = 'publish'`,
+      mid,
+    );
+    return row?.count ?? 0;
   }
 
   searchByType(type: "category" | "tag", keyword: string, limit = 100): MetaRecord[] {
