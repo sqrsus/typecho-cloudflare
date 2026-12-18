@@ -1,33 +1,33 @@
-# NOTICE
+# 声明
 
-This repository is a derivative work of Typecho `1.3.1-rc` (https://typecho.org),
-licensed under the GNU General Public License version 2 (GPL-2.0). The original
-`LICENSE.txt` is included at the repository root.
+本仓库是 Typecho `1.3.1-rc`（https://typecho.org）的衍生作品，
+依据 GNU 通用公共许可证第 2 版（GPL-2.0）授权。原始
+`LICENSE.txt` 位于仓库根目录。
 
-## Bundled third-party and Typecho assets
+## 内置的第三方及 Typecho 资源
 
-Static assets under `apps/worker/public/` are copied from the Typecho `1.3.1-rc`
-distribution for the Admin UI and bundled themes (`default`, `classic-22`).
-Copyright and license headers in individual files are preserved. These include
-Typecho's bundled JavaScript/CSS libraries (e.g. jQuery, jQuery UI and related
-Admin libraries) and theme assets; refer to each file's header and the upstream
-Typecho distribution for their respective licenses.
+`apps/worker/public/` 下的静态资源复制自 Typecho `1.3.1-rc`
+发行版，用于管理后台 UI 及内置主题（`default`、`classic-22`）。
+各文件中的版权与许可证声明均予保留。这些资源包括
+Typecho 内置的 JavaScript/CSS 库（例如 jQuery、jQuery UI 及相关的
+管理后台库）和主题资源；其各自的许可证请参阅每个文件头部的声明
+以及上游 Typecho 发行版。
 
-## Source modifications
+## 源代码修改
 
-- **`apps/worker/public/admin/js/timepicker.js`**: The upstream jQuery Timepicker
-  Addon used `eval(attrValue)` to parse `time:*` inline data attributes. Cloudflare
-  Workers forbids runtime code generation, so this was replaced with a small
-  `JSON.parse(attrValue)` helper that falls back to the raw string value on parse
-  failure. Allocate `time:*` attributes as JSON values (numbers, booleans, quoted
-  strings) for typed settings.
+- **`apps/worker/public/admin/js/timepicker.js`**：上游的 jQuery Timepicker
+  插件使用 `eval(attrValue)` 解析 `time:*` 内联数据属性。Cloudflare
+  Workers 禁止运行时代码生成，因此改为一个小的
+  `JSON.parse(attrValue)` 辅助函数，解析失败时回退为原始字符串值。
+  请将 `time:*` 属性按 JSON 值（数字、布尔值、带引号的字符串）格式书写，
+  以获得类型化设置。
 
-All other static assets are unmodified copies. The Worker, Durable Object,
-repositories, templates, tests, and packages in `apps/worker/src`, `apps/worker/test`,
-`packages/`, and `scripts/` are new code written for this port.
+其余所有静态资源均为未修改的副本。`apps/worker/src`、`apps/worker/test`、
+`packages/` 和 `scripts/` 中的 Worker、Durable Object、
+仓储层、模板、测试及包，均为本次移植新编写的代码。
 
-## Runtime code generation
+## 运行时代码生成
 
-No runtime `eval`, `new Function`, or dynamic `Function(...)` is used in shipped
-Worker code, packages, or (after the patch above) bundled static JavaScript. This is
-enforced by `scripts/check-no-eval.mjs` via `npm run check:no-eval`.
+在发布的 Worker 代码、包以及（经上述补丁处理后的）内置静态 JavaScript 中，
+均未使用运行时 `eval`、`new Function` 或动态 `Function(...)`。这一点
+由 `scripts/check-no-eval.mjs` 通过 `npm run check:no-eval` 强制校验。
