@@ -252,6 +252,36 @@ export interface OptionField {
   value: string;
   options?: Array<{ value: string; label: string }>;
   description?: string;
+  /** Optional grouping label; consecutive fields with the same group render as one tab/section. */
+  group?: string;
+}
+
+function renderOptionFieldLi(field: OptionField): string {
+  const id = `field-${field.name}`;
+  let control = "";
+  if (field.type === "text" || field.type === "number") {
+    control = `<input type="${field.type === "number" ? "number" : "text"}" id="${id}" name="${field.name}" class="w-100 text" value="${escapeHtml(field.value)}" />`;
+  } else if (field.type === "textarea") {
+    control = `<textarea id="${id}" name="${field.name}" class="w-100" rows="3">${escapeHtml(field.value)}</textarea>`;
+  } else if (field.type === "select") {
+    control = `<select id="${id}" name="${field.name}" class="w-100">${(field.options ?? [])
+      .map((option) => `<option value="${escapeHtml(option.value)}"${option.value === field.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`)
+      .join("")}</select>`;
+  } else if (field.type === "radio") {
+    control = (field.options ?? [])
+      .map(
+        (option) => `<label><input type="radio" name="${field.name}" value="${escapeHtml(option.value)}"${option.value === field.value ? " checked" : ""} /> ${escapeHtml(option.label)}</label>`,
+      )
+      .join(" ");
+  } else {
+    const selected = new Set(field.value.split(","));
+    control = (field.options ?? [])
+      .map(
+        (option) => `<label><input type="checkbox" name="${field.name}[]" value="${escapeHtml(option.value)}"${selected.has(option.value) ? " checked" : ""} /> ${escapeHtml(option.label)}</label>`,
+      )
+      .join(" ");
+  }
+  return `<li><label class="typecho-label" for="${id}">${escapeHtml(field.label)}</label>${control}${field.description ? `<p class="description">${escapeHtml(field.description)}</p>` : ""}</li>`;
 }
 
 export function renderOptionsPage(data: AdminPageOptions & { action: string; fields: OptionField[]; tabs: Array<{ label: string; href: string; current: boolean }> }): string {
@@ -259,40 +289,44 @@ export function renderOptionsPage(data: AdminPageOptions & { action: string; fie
   const tabs = data.tabs
     .map((tab) => `<li${tab.current ? ' class="current"' : ""}><a href="${escapeHtml(tab.href)}">${escapeHtml(tab.label)}</a></li>`)
     .join("");
-  const fields = data.fields
-    .map((field) => {
-      const id = `field-${field.name}`;
-      let control = "";
-      if (field.type === "text" || field.type === "number") {
-        control = `<input type="${field.type === "number" ? "number" : "text"}" id="${id}" name="${field.name}" class="w-100 text" value="${escapeHtml(field.value)}" />`;
-      } else if (field.type === "textarea") {
-        control = `<textarea id="${id}" name="${field.name}" class="w-100" rows="3">${escapeHtml(field.value)}</textarea>`;
-      } else if (field.type === "select") {
-        control = `<select id="${id}" name="${field.name}" class="w-100">${(field.options ?? [])
-          .map((option) => `<option value="${escapeHtml(option.value)}"${option.value === field.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`)
-          .join("")}</select>`;
-      } else if (field.type === "radio") {
-        control = (field.options ?? [])
-          .map(
-            (option) => `<label><input type="radio" name="${field.name}" value="${escapeHtml(option.value)}"${option.value === field.value ? " checked" : ""} /> ${escapeHtml(option.label)}</label>`,
-          )
-          .join(" ");
-      } else {
-        const selected = new Set(field.value.split(","));
-        control = (field.options ?? [])
-          .map(
-            (option) => `<label><input type="checkbox" name="${field.name}[]" value="${escapeHtml(option.value)}"${selected.has(option.value) ? " checked" : ""} /> ${escapeHtml(option.label)}</label>`,
-          )
-          .join(" ");
-      }
-      return `<li><label class="typecho-label" for="${id}">${escapeHtml(field.label)}</label>${control}${field.description ? `<p class="description">${escapeHtml(field.description)}</p>` : ""}</li>`;
-    })
-    .join("");
+  const groups: Array<{ name: string; fields: OptionField[] }> = [];
+  for (const field of data.fields) {
+    const name = field.group ?? "";
+    const last = groups[groups.length - 1];
+    if (!name || !last || last.name !== name) groups.push({ name, fields: [field] });
+    else last.fields.push(field);
+  }
+  const namedGroups = groups.filter((group) => group.name.length > 0);
+  const ungrouped = groups.filter((group) => group.name.length === 0).flatMap((group) => group.fields);
+  let fieldHtml = "";
+  let groupNav = "";
+  if (namedGroups.length > 0) {
+    const navItems = namedGroups
+      .map(
+        (group, index) =>
+          `<li${index === 0 ? ' class="current"' : ""}><a href="javascript:;" data-group-tab="${index}" onclick="var w=document.getElementById('optionsGroupWrap');if(!w)return;w.querySelectorAll('#optionsGroupTabs li').forEach(function(n){n.classList.remove('current');});this.parentNode.classList.add('current');w.querySelectorAll('[data-group-panel]').forEach(function(p){p.style.display=p.getAttribute('data-group-panel')===String(${index})?'':'none';});return false;">${escapeHtml(group.name)}</a></li>`,
+      )
+      .join("");
+    groupNav = `<ul class="typecho-option-tabs fix-tabs" id="optionsGroupTabs">${navItems}</ul>`;
+    const panels = namedGroups
+      .map(
+        (group, index) =>
+          `<ul class="typecho-option" data-group-panel="${index}"${index === 0 ? "" : ' style="display:none"'}><li><h3>${escapeHtml(group.name)}</h3></li>${group.fields.map(renderOptionFieldLi).join("")}</ul>`,
+      )
+      .join("");
+    fieldHtml = `<div id="optionsGroupWrap">${panels}</div>`;
+    if (ungrouped.length > 0) {
+      fieldHtml = `<ul class="typecho-option">${ungrouped.map(renderOptionFieldLi).join("")}</ul>${fieldHtml}`;
+    }
+  } else {
+    fieldHtml = `<ul class="typecho-option">${data.fields.map(renderOptionFieldLi).join("")}</ul>`;
+  }
   const body = `<ul class="typecho-option-tabs">${tabs}</ul>
     <div class="row typecho-page-main" role="form"><div class="col-mb-12 col-tb-8 col-tb-offset-2">
         <form action="${escapeHtml(data.action)}?_=${uid}" method="post">
             <input type="hidden" name="_" value="${escapeHtml(data.csrfToken)}" />
-            <ul class="typecho-option">${fields}</ul>
+            ${groupNav}
+            ${fieldHtml}
             <ul class="typecho-option"><li><button type="submit" class="btn primary">保存设置</button></li></ul>
         </form>
     </div></div>`;

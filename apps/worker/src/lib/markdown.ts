@@ -280,14 +280,101 @@ export interface RenderedContent {
 export const MARKDOWN_MARKER = "<!--markdown-->";
 export const MORE_MARKER = "<!--more-->";
 
+const SHORTCODE_TOKEN_PREFIX = "ROBESSC";
+
+function isSafePhotoUrl(raw: string): boolean {
+  const url = raw.trim();
+  if (!url || /[\s"'<>]/.test(url)) return false;
+  return /^https?:\/\/[^\s]+$/i.test(url) || /^\/(?!\/)[^\s]*$/.test(url);
+}
+
+/**
+ * Robes 1.1 image shortcodes:
+ *  - [photo-grid]url1|url2|...[/photo-grid] (1-9 images -> .photo-grid.gN)
+ *  - <div class="article-photo-single">url</div> -> .photo-single
+ * Shortcodes are replaced with alphanumeric tokens before Markdown/AutoP
+ * parsing (raw HTML is escaped by the renderer) and substituted afterwards.
+ */
+function transformRobesShortcodes(text: string, tokenFor: (html: string) => string): string {
+  let output = text.replace(/\[photo-grid\]([\s\S]*?)\[\/photo-grid\]/gi, (full, inner: string) => {
+    const urls = inner
+      .split(/[|\n\r]+/)
+      .map((part) => part.trim())
+      .filter(isSafePhotoUrl)
+      .slice(0, 9);
+    if (urls.length === 0) return full;
+    const items = urls
+      .map((url) => `<div class="photo-item"><img src="${escapeAttr(url)}" alt="" loading="lazy" /></div>`)
+      .join("");
+    return tokenFor(`<div class="photo-grid g${urls.length}">${items}</div>`);
+  });
+  output = output.replace(/<div\s+class=["']article-photo-single["']\s*>([\s\S]*?)<\/div>/gi, (full, inner: string) => {
+    const url = inner.trim().split(/\s+/)[0] ?? "";
+    if (!isSafePhotoUrl(url)) return full;
+    return tokenFor(`<div class="photo-single"><img src="${escapeAttr(url)}" alt="" loading="lazy" /></div>`);
+  });
+  return output;
+}
+
+function extractRobesShortcodes(source: string): { source: string; slots: Map<string, string> } {
+  const slots = new Map<string, string>();
+  let index = 0;
+  let tokenPrefix = SHORTCODE_TOKEN_PREFIX;
+  while (source.includes(tokenPrefix)) tokenPrefix += "X";
+  const tokenFor = (html: string): string => {
+    const token = `${tokenPrefix}${index++}END`;
+    slots.set(token, html);
+    return `\n\n${token}\n\n`;
+  };
+  // Leave fenced code blocks untouched so documentation can show the syntax.
+  const chunks: Array<{ code: boolean; lines: string[] }> = [];
+  let inFence = false;
+  let buffer: string[] = [];
+  for (const line of source.replace(/\r\n?/g, "\n").split("\n")) {
+    const isFence = /^ {0,3}```/.test(line);
+    if (isFence) {
+      if (!inFence) {
+        if (buffer.length > 0) chunks.push({ code: false, lines: buffer });
+        buffer = [line];
+        inFence = true;
+      } else {
+        buffer.push(line);
+        chunks.push({ code: true, lines: buffer });
+        buffer = [];
+        inFence = false;
+      }
+      continue;
+    }
+    buffer.push(line);
+  }
+  if (buffer.length > 0) chunks.push({ code: inFence, lines: buffer });
+  const output = chunks
+    .map((chunk) => (chunk.code ? chunk.lines.join("\n") : transformRobesShortcodes(chunk.lines.join("\n"), tokenFor)))
+    .join("\n");
+  return { source: output, slots };
+}
+
+function injectRobesShortcodes(html: string, slots: Map<string, string>): string {
+  let result = html;
+  for (const [token, markup] of slots) {
+    result = result.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, "g"), markup);
+    if (result.includes(token)) result = result.split(token).join(markup);
+  }
+  return result;
+}
+
+function renderBody(raw: string, markdown: boolean): string {
+  const { source, slots } = extractRobesShortcodes(raw);
+  const html = markdown ? renderMarkdown(source) : renderAutoP(source);
+  return injectRobesShortcodes(html, slots);
+}
+
 export function renderContent(rawText: string, markdown: boolean): RenderedContent {
   const source = rawText;
-  const rendered = markdown ? renderMarkdown(source) : renderAutoP(source);
+  const rendered = renderBody(source, markdown);
   const storedText = markdown ? `${MARKDOWN_MARKER}${source}` : source;
   const { before, hasMore } = splitAtMore(source);
-  const excerpt = hasMore
-    ? (markdown ? renderMarkdown(before) : renderAutoP(before))
-    : buildExcerpt(rendered);
+  const excerpt = hasMore ? renderBody(before, markdown) : buildExcerpt(rendered);
   const plain = stripHtml(excerpt).replace(/\s+/g, " ").trim();
   return {
     text: storedText,
@@ -322,7 +409,7 @@ export function splitAtMore(source: string): { before: string; after: string; ha
 export function excerptFromSource(rawText: string, markdown: boolean): { excerpt: string; hasMore: boolean } {
   const raw = rawText.startsWith(MARKDOWN_MARKER) ? rawText.slice(MARKDOWN_MARKER.length) : rawText;
   const { before, hasMore } = splitAtMore(raw);
-  const html = markdown ? renderMarkdown(before) : renderAutoP(before);
+  const html = renderBody(before, markdown);
   return { excerpt: html, hasMore };
 }
 

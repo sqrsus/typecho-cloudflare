@@ -963,45 +963,48 @@ async function optionsThemePage(c: AppContext, site: SiteContext): Promise<Respo
       { value: "1", label: "开启" },
       { value: "0", label: "关闭" },
     ];
+    fields.length = 0;
     fields.push(
-      { name: "blogName", label: "博客名称", type: "text", value: robesValue("blogName") },
-      { name: "logoImage", label: "Logo 图片", type: "text", value: robesValue("logoImage") },
-      { name: "footerText", label: "底部版权", type: "text", value: robesValue("footerText") },
-      { name: "icpText", label: "备案信息", type: "text", value: robesValue("icpText") },
-      { name: "accentColor", label: "强调色", type: "text", value: robesValue("accentColor") },
-      { name: "bgColor", label: "背景色", type: "text", value: robesValue("bgColor") },
-      { name: "cardStyle", label: "卡片风格", type: "select", value: robesValue("cardStyle"), options: [
-        { value: "social", label: "社交风格" }, { value: "simple", label: "简约风格" },
-      ] },
-      { name: "darkMode", label: "深色模式", type: "select", value: robesValue("darkMode"), options: [
+      { group: "基本设置", name: "blogName", label: "博客名称", type: "text", value: robesValue("blogName") },
+      { group: "基本设置", name: "logoImage", label: "Logo 图片", type: "text", value: robesValue("logoImage") },
+      { group: "基本设置", name: "postAvatar", label: "文章页头像", type: "text", value: robesValue("postAvatar") },
+      { group: "基本设置", name: "faviconUrl", label: "Favicon", type: "text", value: robesValue("faviconUrl") },
+      { group: "基本设置", name: "ogImage", label: "默认分享图", type: "text", value: robesValue("ogImage") },
+      { group: "基本设置", name: "footerText", label: "底部版权", type: "text", value: robesValue("footerText") },
+      { group: "基本设置", name: "icpText", label: "备案信息", type: "text", value: robesValue("icpText") },
+      { group: "外观样式", name: "darkMode", label: "深色模式", type: "select", value: robesValue("darkMode"), options: [
         { value: "auto", label: "跟随系统" }, { value: "light", label: "默认浅色" },
         { value: "dark", label: "默认深色" }, { value: "switch", label: "用户切换" },
       ] },
-      { name: "stickyPostIds", label: "置顶文章 ID", type: "text", value: robesValue("stickyPostIds") },
-      { name: "showImageCount", label: "首页图片数量", type: "select", value: robesValue("showImageCount"), options: [
+      { group: "外观样式", name: "accentColor", label: "强调色", type: "text", value: robesValue("accentColor") },
+      { group: "外观样式", name: "bgColor", label: "背景色", type: "text", value: robesValue("bgColor") },
+      { group: "外观样式", name: "glassBlur", label: "模糊度", type: "text", value: robesValue("glassBlur"), description: "如 16px、20px" },
+      { group: "外观样式", name: "glassOpacity", label: "透明度", type: "text", value: robesValue("glassOpacity"), description: "0-1 之间" },
+      { group: "外观样式", name: "borderRadius", label: "圆角大小", type: "select", value: robesValue("borderRadius"), options: [
+        { value: "small", label: "小 (8px)" }, { value: "medium", label: "中 (14px)" }, { value: "large", label: "大 (20px)" },
+      ] },
+      { group: "外观样式", name: "cardStyle", label: "卡片风格", type: "select", value: robesValue("cardStyle"), options: [
+        { value: "social", label: "社交风格" }, { value: "simple", label: "简约风格" },
+      ] },
+      { group: "布局导航", name: "topbarHeight", label: "顶栏高度", type: "select", value: robesValue("topbarHeight"), options: [
+        { value: "compact", label: "紧凑" }, { value: "standard", label: "标准" }, { value: "loose", label: "宽松" },
+      ] },
+      { group: "布局导航", name: "sidebarWidth", label: "侧边栏宽度", type: "text", value: robesValue("sidebarWidth"), description: "单位 px" },
+      { group: "布局导航", name: "showSidebarCategories", label: "侧边栏分类", type: "select", value: robesValue("showSidebarCategories"), options: yesNo },
+      { group: "布局导航", name: "showSidebarTags", label: "侧边栏标签", type: "select", value: robesValue("showSidebarTags"), options: yesNo },
+      { group: "布局导航", name: "enablePostNav", label: "上下篇导航", type: "select", value: robesValue("enablePostNav"), options: yesNo },
+      { group: "功能开关", name: "enablePJAX", label: "PJAX 无刷新", type: "select", value: robesValue("enablePJAX"), options: yesNo },
+      { group: "功能开关", name: "enableLightbox", label: "图片灯箱", type: "select", value: robesValue("enableLightbox"), options: yesNo },
+      { group: "功能开关", name: "enableHitokoto", label: "首页一言", type: "select", value: robesValue("enableHitokoto"), options: yesNo },
+      { group: "功能开关", name: "enableSortTabs", label: "排序切换", type: "select", value: robesValue("enableSortTabs"), options: yesNo },
+      { group: "功能开关", name: "enableTOC", label: "文章目录", type: "select", value: robesValue("enableTOC"), options: yesNo },
+      { group: "功能开关", name: "showImageCount", label: "首页图片数量", type: "select", value: robesValue("showImageCount"), options: [
         { value: "9", label: "最多 9 张" }, { value: "6", label: "最多 6 张" },
         { value: "4", label: "最多 4 张" }, { value: "0", label: "不限制" },
       ] },
-      { name: "enableHitokoto", label: "首页一言", type: "select", value: robesValue("enableHitokoto"), options: yesNo },
-      { name: "enableSortTabs", label: "排序切换", type: "select", value: robesValue("enableSortTabs"), options: yesNo },
-      { name: "enableTOC", label: "文章目录", type: "select", value: robesValue("enableTOC"), options: yesNo },
-      { name: "enablePJAX", label: "PJAX 无刷新", type: "select", value: robesValue("enablePJAX"), options: yesNo },
-      { name: "enableLightbox", label: "图片灯箱", type: "select", value: robesValue("enableLightbox"), options: yesNo },
-      { name: "enablePostNav", label: "上下篇导航", type: "select", value: robesValue("enablePostNav"), options: yesNo },
-      { name: "showSidebarCategories", label: "侧边栏分类", type: "select", value: robesValue("showSidebarCategories"), options: yesNo },
-      { name: "showSidebarTags", label: "侧边栏标签", type: "select", value: robesValue("showSidebarTags"), options: yesNo },
-      { name: "enableLinkCheck", label: "友链检测", type: "select", value: robesValue("enableLinkCheck"), options: yesNo },
-      { name: "borderRadius", label: "圆角大小", type: "select", value: robesValue("borderRadius"), options: [
-        { value: "small", label: "小 (8px)" }, { value: "medium", label: "中 (14px)" }, { value: "large", label: "大 (20px)" },
-      ] },
-      { name: "topbarHeight", label: "顶栏高度", type: "select", value: robesValue("topbarHeight"), options: [
-        { value: "compact", label: "紧凑" }, { value: "standard", label: "标准" }, { value: "loose", label: "宽松" },
-      ] },
-      { name: "postAvatar", label: "文章页头像", type: "text", value: robesValue("postAvatar") },
-      { name: "faviconUrl", label: "Favicon", type: "text", value: robesValue("faviconUrl") },
-      { name: "ogImage", label: "默认分享图", type: "text", value: robesValue("ogImage") },
-      { name: "customCSS", label: "自定义 CSS", type: "textarea", value: robesValue("customCSS") },
-      { name: "customJS", label: "自定义 JS", type: "textarea", value: robesValue("customJS") },
+      { group: "功能开关", name: "stickyPostIds", label: "置顶文章 ID", type: "text", value: robesValue("stickyPostIds") },
+      { group: "自定义", name: "customCSS", label: "自定义 CSS", type: "textarea", value: robesValue("customCSS") },
+      { group: "自定义", name: "customJS", label: "自定义 JS", type: "textarea", value: robesValue("customJS") },
     );
   } else if (theme !== "classic-22") {
     fields.push({

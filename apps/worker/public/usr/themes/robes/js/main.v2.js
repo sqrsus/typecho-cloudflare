@@ -237,10 +237,9 @@ function bindSortTabs() {
     if (!tabs.length) return;
     var ct = document.querySelector('.content-scroll');
     if (!ct) return;
-    if (!ct.dataset.origOrder) {
-        var cards0 = Array.from(ct.querySelectorAll('.post-card[data-views], .post-card-simple[data-views]'));
-        ct.dataset.origOrder = cards0.map(function(c) { return c.dataset.views + ':' + c.dataset.comments; }).join(',');
-    }
+    Array.from(ct.querySelectorAll('.post-card[data-comments], .post-card-simple[data-comments]')).forEach(function(c, i) {
+        c.dataset.origIndex = String(i);
+    });
     tabs.forEach(function(tab) {
         if (tab.dataset.sortBound) return;
         tab.dataset.sortBound = '1';
@@ -248,14 +247,13 @@ function bindSortTabs() {
             tabs.forEach(function(t) { t.classList.remove('active'); });
             tab.classList.add('active');
             var sort = tab.dataset.sort;
-            var all = Array.from(ct.querySelectorAll('.post-card[data-views], .post-card-simple[data-views]'));
+            var all = Array.from(ct.querySelectorAll('.post-card[data-comments], .post-card-simple[data-comments]'));
             if (!all.length) return;
             var pg = ct.querySelector('.pagination');
             if (sort === 'default') {
-                var orig = ct.dataset.origOrder.split(',');
-                all.sort(function(a, b) { return orig.indexOf(a.dataset.views + ':' + a.dataset.comments) - orig.indexOf(b.dataset.views + ':' + b.dataset.comments); });
+                all.sort(function(a, b) { return parseInt(a.dataset.origIndex || '0') - parseInt(b.dataset.origIndex || '0'); });
             } else {
-                all.sort(function(a, b) { return parseInt(b.dataset[sort]) - parseInt(a.dataset[sort]); });
+                all.sort(function(a, b) { return parseInt(b.dataset[sort] || '0') - parseInt(a.dataset[sort] || '0'); });
             }
             all.forEach(function(c) { ct.insertBefore(c, pg); });
             retriggerWaterfall(ct);
@@ -814,135 +812,6 @@ function retriggerWaterfall(container) {
   });
 }
 
-// ── 友链状态检测（服务端 + 客户端双重检测 + localStorage 持久缓存） ──
-var _linkCheckCache = {};  // url -> { status: 'ok'|'fail', ts: timestamp }
-var _linkCheckTTL = 3600000; // 缓存有效期 1 小时（毫秒）
-
-/* 从 localStorage 加载缓存 */
-function _loadLinkCache() {
-  try {
-    var raw = localStorage.getItem('robes_link_check');
-    if (raw) {
-      var data = JSON.parse(raw);
-      var now = Date.now();
-      // 过滤掉过期的条目
-      var valid = {};
-      for (var url in data) {
-        if (data[url] && data[url].ts && (now - data[url].ts) < _linkCheckTTL) {
-          valid[url] = data[url];
-        }
-      }
-      _linkCheckCache = valid;
-      _saveLinkCache(); // 回写，清除过期条目
-    }
-  } catch(_e) {}
-}
-
-/* 写入 localStorage */
-function _saveLinkCache() {
-  try {
-    localStorage.setItem('robes_link_check', JSON.stringify(_linkCheckCache));
-  } catch(_e) {}
-}
-
-/* 初始化时加载缓存 */
-_loadLinkCache();
-
-function initLinkCheck() {
-  /* 后台开关关闭时，直接标记所有卡片为“未检测”并跳过 */
-  if (typeof ROBES !== 'undefined' && !ROBES.enableLinkCheck) {
-    document.querySelectorAll('.link-status').forEach(function(dot) {
-      dot.style.display = 'none';
-    });
-    return;
-  }
-  var cards = document.querySelectorAll('.link-card[data-url]');
-  if (!cards.length) return;
-
-  var pending = [];
-  var now = Date.now();
-
-  cards.forEach(function(card) {
-    var url = card.getAttribute('data-url');
-    var dot = card.querySelector('.link-status');
-    if (!url || !dot) return;
-
-    /* 检查 localStorage 缓存 */
-    var cached = _linkCheckCache[url];
-    if (cached && cached.ts && (now - cached.ts) < _linkCheckTTL) {
-      _applyResult(dot, cached.status);
-      return;
-    }
-    if (card.dataset.checking === '1') return;
-    card.dataset.checking = '1';
-    dot.className = 'link-status checking';
-    dot.title = '检测中…';
-    dot.textContent = '检测中';
-    pending.push({ card: card, url: url, dot: dot });
-  });
-
-  if (!pending.length) return;
-  _serverCheck(pending);
-}
-
-function _applyResult(dot, result) {
-  if (result === 'ok') {
-    dot.className = 'link-status online';
-    dot.title = '正常';
-    dot.textContent = '在线';
-  } else {
-    dot.className = 'link-status offline';
-    dot.title = '无法访问';
-    dot.textContent = '离线';
-  }
-}
-
-function _markResult(url, status) {
-  _linkCheckCache[url] = { status: status, ts: Date.now() };
-  _saveLinkCache();
-}
-
-function _serverCheck(pending) {
-  var urls = pending.map(function(p) { return p.url; });
-
-  var apiUrl = (typeof ROBES !== 'undefined' && ROBES.themeUrl ? ROBES.themeUrl : '/usr/themes/robes/') + 'api-link-check.php';
-  fetch(apiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: urls.map(function(u) { return 'urls[]=' + encodeURIComponent(u); }).join('&')
-  })
-  .then(function(r) { return r.json(); })
-  .then(function(data) {
-    pending.forEach(function(p) {
-      var r = data[p.url];
-      var status = (r && r.ok) ? 'ok' : 'fail';
-      _markResult(p.url, status);
-      _applyResult(p.dot, status);
-      p.card.dataset.checking = '0';
-    });
-  })
-  .catch(function() {
-    _fallbackCheck(pending);
-  });
-}
-
-function _fallbackCheck(pending) {
-  pending.forEach(function(p) {
-    var controller = new AbortController();
-    var timer = setTimeout(function() { controller.abort(); }, 10000);
-    fetch(p.url, { mode: 'no-cors', signal: controller.signal })
-      .then(function() {
-        _markResult(p.url, 'ok');
-        _applyResult(p.dot, 'ok');
-      })
-      .catch(function() {
-        _markResult(p.url, 'fail');
-        _applyResult(p.dot, 'fail');
-      })
-      .finally(function() { clearTimeout(timer); p.card.dataset.checking = '0'; });
-  });
-}
-
 // ── 代码高亮 ──
 function initCodeHighlight() {
     var pres = document.querySelectorAll('.article-content pre code:not(.hljs)');
@@ -1014,7 +883,7 @@ function bindLinksTabs() {
             // 切换分类后，重新触发瀑布流动画 + 补充检测
             var activeGroup = document.querySelector('.links-category-group[data-category="' + cat + '"]');
             if (activeGroup) retriggerWaterfall(activeGroup);
-            initLinkCheck();
+           
         });
     });
 }
@@ -1028,7 +897,7 @@ function syncEditBtn() {
 }
 
 function rebindAll() {
-    initTheme(); initSectionToggle(); initHitokoto(); bindLike(); bindIndexLike(); bindSidebarAutoClose(); bindSortTabs(); bindCommentForm(); bindArchiveTabs(); bindLightbox(); initCodeCopy(); initCodeHighlight(); initTableWrap(); initSearchHighlight(); initLinkCheck(); initWaterfall(); initTOC(); initLazyLoad(); initImgLoading(); bindLinksTabs(); syncEditBtn(); initScrollAutoHide();
+    initTheme(); initSectionToggle(); initHitokoto(); bindLike(); bindIndexLike(); bindSidebarAutoClose(); bindSortTabs(); bindCommentForm(); bindArchiveTabs(); bindLightbox(); initCodeCopy(); initCodeHighlight(); initTableWrap(); initSearchHighlight(); initWaterfall(); initTOC(); initLazyLoad(); initImgLoading(); bindLinksTabs(); syncEditBtn(); initScrollAutoHide();
     var tagsEl = document.getElementById('articleTags');
     if (tagsEl && !tagsEl.querySelector('a')) tagsEl.style.display = 'none';
     var se = document.getElementById('feed');
@@ -1054,7 +923,7 @@ function rebindAll() {
     var sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
     if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeSidebar);
 
-    bindSidebarAutoClose(); bindSortTabs(); bindCommentForm(); bindArchiveTabs(); bindIndexLike(); bindLightbox(); initCodeCopy(); initCodeHighlight(); initTableWrap(); initLinkCheck(); initWaterfall(); initTOC(); bindLinksTabs(); syncEditBtn(); initImgLoading(); initScrollAutoHide();
+    bindSidebarAutoClose(); bindSortTabs(); bindCommentForm(); bindArchiveTabs(); bindIndexLike(); bindLightbox(); initCodeCopy(); initCodeHighlight(); initTableWrap(); initWaterfall(); initTOC(); bindLinksTabs(); syncEditBtn(); initImgLoading(); initScrollAutoHide();
     initTheme(); initSectionToggle(); initHitokoto();
     var tagsEl = document.getElementById('articleTags');
     if (tagsEl && !tagsEl.querySelector('a')) tagsEl.style.display = 'none';

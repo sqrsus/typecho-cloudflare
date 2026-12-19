@@ -56,7 +56,6 @@ export interface RobesOptions {
   ogImage: string;
   orbColor: string;
   orbSize: string;
-  enableLinkCheck: string;
   bgSvgLight: string;
   customCSS: string;
   customJS: string;
@@ -92,7 +91,6 @@ export const ROBES_OPTION_DEFAULTS: RobesOptions = {
   ogImage: "",
   orbColor: "",
   orbSize: "",
-  enableLinkCheck: "1",
   bgSvgLight: "",
   customCSS: "",
   customJS: "",
@@ -159,7 +157,7 @@ function getWordCount(content: string): number {
  * getPostImages() in functions.php: collect image URLs from rendered content,
  * de-duplicate, drop placeholders and normalise site-prefixed paths.
  */
-function getPostImages(content: string, limit: number, siteOrigin: string): string[] {
+export function getPostImages(content: string, limit: number, siteOrigin: string): string[] {
   const found: string[] = [];
   const patterns = [
     /<img[^>]+src=["']([^"']+)["']/gi,
@@ -486,7 +484,6 @@ function renderFooter(data: ThemeBaseData, options: RobesOptions): string {
   const robesConfig = {
     enableLightbox: enabled(options, "enableLightbox"),
     enablePJAX: enabled(options, "enablePJAX"),
-    enableLinkCheck: enabled(options, "enableLinkCheck"),
     darkMode: options.darkMode,
     themeUrl: THEME_ROOT,
   };
@@ -577,7 +574,6 @@ function renderStickyCards(posts: ThemePostView[], ids: number[], options: Robes
   const cards = sticky
     .map((post) => {
       const cover = getPostImages(post.bodyHtml, 1, origin)[0] ?? "";
-      const views = typeof post.views === "number" ? post.views : 0;
       const img = cover
         ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy">`
         : `<div class="sticky-img-fallback">${escapeHtml(firstChar(post.title))}</div>`;
@@ -591,7 +587,6 @@ function renderStickyCards(posts: ThemePostView[], ids: number[], options: Robes
                 <div class="sticky-divider"></div>
                 <div class="sticky-meta">
                     <span><i class="fa-regular fa-clock"></i> ${formatYmd(post.iso)}</span>
-                    <span><i class="fa-regular fa-eye"></i> ${views}</span>
                     <span><i class="fa-regular fa-comment"></i> ${post.commentsNum}</span>
                 </div>
             </div>
@@ -604,15 +599,13 @@ function renderStickyCards(posts: ThemePostView[], ids: number[], options: Robes
 }
 
 function renderPostCard(post: ThemePostView, options: RobesOptions, origin: string, now: number): string {
-  const views = typeof post.views === "number" ? post.views : 0;
   if (options.cardStyle === "simple") {
-    return `<a href="${escapeHtml(post.permalink)}" class="post-card-simple" data-views="${views}" data-comments="${post.commentsNum}">
+    return `<a href="${escapeHtml(post.permalink)}" class="post-card-simple" data-comments="${post.commentsNum}">
             <div class="pcs-body">
                 <h3 class="pcs-title">${escapeHtml(post.title)}</h3>
                 <p class="pcs-excerpt">${escapeHtml(getExcerpt(post.bodyHtml, 120))}</p>
                 <div class="pcs-meta">
                     <span class="pcs-meta-item"><i class="fa-regular fa-clock"></i> ${formatYmd(post.iso)}</span>
-                    <span class="pcs-meta-item"><i class="fa-regular fa-eye"></i> ${views}</span>
                     <span class="pcs-meta-item"><i class="fa-regular fa-comment"></i> ${post.commentsNum}</span>
                 </div>
             </div>
@@ -636,7 +629,7 @@ function renderPostCard(post: ThemePostView, options: RobesOptions, origin: stri
                       .join("\n                    ")}
                 </div>`
     : "";
-  return `<div class="post-card" data-views="${views}" data-comments="${post.commentsNum}">
+  return `<div class="post-card" data-comments="${post.commentsNum}">
             <div class="post-header">
                 ${avatar}
                 <div class="post-meta">
@@ -689,7 +682,6 @@ export function renderRobesArchive(data: ThemeArchiveData): string {
   const sortTabs = enabled(options, "enableSortTabs")
     ? `<div class="content-tabs" id="sortTabs">
                     <span class="content-tab active" data-sort="default">最新发布</span>
-                    <span class="content-tab" data-sort="views">热度排序</span>
                     <span class="content-tab" data-sort="comments">评论排序</span>
                 </div>`
     : "";
@@ -814,7 +806,6 @@ function renderArticle(data: ThemeSingleData, options: RobesOptions): string {
   const isPost = data.kind === "post";
   const wordCount = getWordCount(post.bodyHtml);
   const readTime = Math.max(1, Math.ceil(wordCount / 500));
-  const views = typeof post.views === "number" ? post.views : 0;
   const likes = typeof post.likes === "number" ? post.likes : 0;
   const liked = data.likedCids?.has(post.cid) ?? false;
   const titleBlock = enabled(options, "enableTOC")
@@ -830,10 +821,6 @@ function renderArticle(data: ThemeSingleData, options: RobesOptions): string {
                         <span class="article-meta-item">
                             <i class="fa-regular fa-calendar"></i>
                             ${formatCnDate(post.iso)}
-                        </span>
-                        <span class="article-meta-item">
-                            <i class="fa-regular fa-eye"></i>
-                            ${views} 阅读
                         </span>
                         <span class="article-meta-item">
                             <i class="fa-regular fa-comment"></i>
@@ -941,15 +928,19 @@ export function renderRobesNotFound(data: ThemeBaseData): string {
   const options = readOptions(data);
   const now = Math.floor(Date.now() / 1000);
   const title = `页面没找到 - ${data.site.title}`;
-  const recommend = data.recentPosts.length > 0
+  const candidates: Array<{ cid: number; title: string; permalink: string; cover?: string }> =
+    data.randomPosts && data.randomPosts.length > 0 ? data.randomPosts : data.recentPosts;
+  const recommend = candidates.length > 0
     ? `<div class="error-recommend">
                         <h3 class="error-recommend-title"><i class="fa-solid fa-shuffle"></i> 随便看看</h3>
                         <div class="error-recommend-grid">
-                            ${data.recentPosts
+                            ${candidates
                               .slice(0, 4)
                               .map(
                                 (post) => `<a class="error-recommend-card" href="${escapeHtml(post.permalink)}">
-                                <div class="error-recommend-cover error-recommend-fallback"><span>${escapeHtml(firstChar(post.title))}</span></div>
+                                ${post.cover
+                                  ? `<div class="error-recommend-cover"><img src="${escapeHtml(post.cover)}" alt="" loading="lazy"></div>`
+                                  : `<div class="error-recommend-cover error-recommend-fallback"><span>${escapeHtml(firstChar(post.title))}</span></div>`}
                                 <div class="error-recommend-info">
                                     <span class="error-recommend-card-title">${escapeHtml(post.title)}</span>
                                 </div>

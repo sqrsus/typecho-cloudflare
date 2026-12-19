@@ -7,12 +7,13 @@
 - R2 免费额度用于上传文件及后续备份
 - 不使用 KV、D1、Queues 或 Workers 付费功能
 
-> **状态：第 7 阶段打磨切片。** 安装 → 登录 → 撰写文章/页面 → 内置主题
-> （`default`、`classic-22`）→ 评论 → R2 上传 → Feed（RSS + Atom 变体）→ 管理后台
+> **状态：Robes 主题收尾切片。** 安装 → 登录 → 撰写文章/页面 → 内置主题
+> （`default`、`classic-22`、`robes`）→ 评论 → R2 上传 → Feed（RSS + Atom 变体）→ 管理后台
 > 仪表盘（含实时统计）、撰写/管理（含草稿流程）、个人资料、
 > 分类/标签、评论审核、主题与选项页面均已实现并通过测试，
 > 同时还包含到 R2 的逻辑备份、恢复、审计日志、缓存失效清单、
 > 钩子监听桥接、渲染/内容过滤器钩子分发以及安全响应头。
+> Robes 主题按文档裁剪后实现（详见下文“Robes 主题”）。
 
 ## 当前可用功能
 
@@ -25,11 +26,21 @@
   - 在进行 KDF 计算前执行登录限流
   - 未认证表单使用与种子 Cookie 绑定的 CSRF 令牌
   - 可选的、防开放重定向的 `referer` 处理
-- **内置主题**：`default` 与 `classic-22`，可通过 管理后台 → 外观
+- **内置主题**：`default`、`classic-22` 与 `robes`（Robes 1.1 移植），可通过 管理后台 → 外观
   （`/admin/themes.php`、`GET /action/themes-edit?change=...`）切换。公开路由包括：
   首页、`/archives/:cid/`、`/:slug.html`、`/category/:slug/`、`/tag/:slug/`、`/author/:uid/`、
   `/search/:keywords/`、日期归档、`/attachment/:cid/`、密码保护文章表单、
   嵌套评论以及上一篇/下一篇链接。原始 DOM、类名和样式表链接均予保留。
+- **Robes 主题**（`theme:robes` 外观设置，按 5 组 Tab 展示）：
+  - 归档页（卡片、置顶、一言、最新/评论排序 Tab、图片网格、分页）、文章/页面页
+    （TOC、灯箱、代码复制、上下篇、点赞）、评论（Emoji 面板、嵌套回复）、搜索高亮、
+    404（随机推荐 4 篇）与 Robes 公开页的 Cache API 短缓存（`public, max-age=60`）。
+  - 文章内图片短代码：`[photo-grid]URL1|URL2|…[/photo-grid]`（1–9 张，生成
+    `.photo-grid.gN > .photo-item`）与 `<div class="article-photo-single">URL</div>`
+    （生成 `.photo-single`）；仅接受 `http(s)://` 或 `/` 开头的地址，代码块内不转换。
+  - 已按文档裁剪：不实现页面模板（关于/友链/友圈/留言板/相册/归档/说说）、
+    友链/友圈与任何服务端外呼、单篇浏览量（保留点赞数）、音乐播放器/通知面板、
+    动态缩略图（免费档无 Image Resizing，使用 R2 原图 + CSS + 懒加载）。
 - **管理后台 UI**：仪表盘、撰写/管理文章与页面、媒体列表、评论审核
   （`/action/comments-edit`）、分类（`/admin/manage-categories.php`、
   `/admin/category.php`、`/action/metas-category-edit`）、标签（`/admin/manage-tags.php`、

@@ -258,6 +258,17 @@ export class ContentsRepository {
     );
   }
 
+  /** Random published posts (used by themed 404 recommendations). */
+  listRandomPosts(limit: number, now = defaultNow()): ContentRecord[] {
+    return this.db.all<ContentRecord>(
+      `SELECT ${CONTENT_COLUMNS} FROM typecho_contents
+       WHERE type = 'post' AND status = 'publish' AND created <= ?
+       ORDER BY RANDOM() LIMIT ?`,
+      now,
+      limit,
+    );
+  }
+
   listCategories(): CategoryRecord[] {
     return this.db.all<CategoryRecord>(
       `SELECT m.mid, m.name, m.slug, m.description,

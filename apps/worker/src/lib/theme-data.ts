@@ -8,7 +8,7 @@ import type {
   ThemeBaseData,
   ThemePagination,
 } from "../templates/theme";
-import { type ThemePostView, type ThemeUrls } from "../templates/theme";
+import type { ThemePostView, ThemeUrls } from "../templates/theme";
 import { createUrls, formatDate, isoDate } from "./view";
 
 export function canonicalSiteUrl(c: Context<{ Bindings: Env }>, site: SiteContext): string {
@@ -86,31 +86,14 @@ function counterValue(value: unknown): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
-/** Read view/like counters stored in the `fields` table (Robes convention). */
-export function robesCounters(site: SiteContext, cid: number): { views: number; likes: number } {
-  const values = site.fields.values(cid);
-  return { views: counterValue(values.views), likes: counterValue(values.likes) };
-}
-
-/** Attach view counters to a list of post view models for Robes cards. */
-export function attachRobesViews(site: SiteContext, posts: ThemePostView[]): void {
-  for (const post of posts) {
-    post.views = robesCounters(site, post.cid).views;
-  }
-}
-
-/** Increment the view counter once per visitor, mirroring incrementPostViews(). */
-export function incrementRobesViews(site: SiteContext, cid: number, alreadyViewed: boolean): number {
-  const current = robesCounters(site, cid).views;
-  if (alreadyViewed) return current;
-  const next = current + 1;
-  site.fields.set(cid, "views", "str", String(next));
-  return next;
+/** Read the like counter stored in the `fields` table (Robes convention). */
+export function robesLikes(site: SiteContext, cid: number): number {
+  return counterValue(site.fields.values(cid).likes);
 }
 
 /** Apply a like/unlike action and return the resulting count. */
 export function updateRobesLikes(site: SiteContext, cid: number, action: "do" | "undo"): number {
-  const current = robesCounters(site, cid).likes;
+  const current = robesLikes(site, cid);
   const next = action === "do" ? current + 1 : Math.max(0, current - 1);
   site.fields.set(cid, "likes", "str", String(next));
   return next;

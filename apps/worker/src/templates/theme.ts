@@ -35,8 +35,7 @@ export interface ThemePostView {
   excerptHtml: string;
   hasMore: boolean;
   isHidden: boolean;
-  /** Optional per-post counters supplied by themes that track views/likes in fields. */
-  views?: number;
+  /** Optional post like counter supplied by themes that track likes in fields. */
   likes?: number;
 }
 
@@ -73,6 +72,8 @@ export interface ThemeBaseData {
   post?: { permalink: string };
   tags: Array<{ name: string; slug: string; count: number }>;
   recentPosts: Array<{ cid: number; title: string; permalink: string }>;
+  /** Random recommendations supplied for themed 404 pages. */
+  randomPosts?: Array<{ cid: number; title: string; permalink: string; cover?: string }>;
   recentComments: Array<{
     coid: number;
     cid: number;

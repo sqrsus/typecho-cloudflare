@@ -13,6 +13,17 @@ Typecho 内置的 JavaScript/CSS 库（例如 jQuery、jQuery UI 及相关的
 管理后台库）和主题资源；其各自的许可证请参阅每个文件头部的声明
 以及上游 Typecho 发行版。
 
+## Robes 主题资源
+
+`apps/worker/public/usr/themes/robes/` 下的 `css/main.css`、`js/main.v2.js`、
+`fonts/zql-v3-subset.woff2`、`screenshot.png` 移植自 Robes 1.1 Typecho 主题
+（https://robes.xin/ ，主题页脚链接与使用文档 https://robes.xin/1180.html），
+作为本项目的第三套内置主题资源按 GPL-2.0 兼容方式随仓库分发，并保留上游署名。
+本仓库对其所做的修改：在 `js/main.v2.js` 中移除了排序切换的浏览量（views）分支与
+友链在线检测（`api-link-check.php` 服务端/客户端探测）相关代码；其余前端资源为
+原样副本。对应的服务端模板与设置渲染（`apps/worker/src/templates/robes.ts` 等）
+为本次移植新编写。
+
 ## 源代码修改
 
 - **`apps/worker/public/admin/js/timepicker.js`**：上游的 jQuery Timepicker
