@@ -6,6 +6,7 @@ import type { CommentRecord } from "../db/comments";
 import type { ContentRecord } from "../db/contents";
 import type { Env } from "../env";
 import { readFormValues } from "../lib/form";
+import { renderCommentHtml } from "../lib/comment-text";
 import { buildPagination } from "../lib/pagination";
 import {
   adminName,
@@ -137,7 +138,7 @@ for (const row of rows) {
       coid: row.coid,
       author: row.author || "访客",
       authorUrl: row.url || "",
-      textHtml: row.text,
+      textHtml: renderCommentHtml(row.text),
       permalink: `${data.urls.post(row.cid)}#comment-${row.coid}`,
       iso: isoDate(row.created, data.site.timezone),
       date: formatDate(row.created, site.options.getString("commentDateFormat", "F jS, Y \\a\\t h:i a"), data.site.timezone),

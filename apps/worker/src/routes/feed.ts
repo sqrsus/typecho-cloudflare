@@ -1,6 +1,7 @@
 import type { Context, Hono } from "hono";
 import type { ContentRecord } from "../db/contents";
 import type { Env } from "../env";
+import { renderCommentHtml } from "../lib/comment-text";
 import type { SiteContext } from "../site-context";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -130,7 +131,7 @@ export function registerFeedRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
         const link = `${base}/archives/${row.cid}/#comment-${row.coid}`;
         items.push(
           `<item><title>${escapeXml(`${row.author} 发表在 ${row.title}`)}</title><link>${escapeXml(link)}</link>` +
-            `<guid>${escapeXml(link)}</guid><pubDate>${rfc822(row.created)}</pubDate><description>${cdata(row.text)}</description></item>`,
+            `<guid>${escapeXml(link)}</guid><pubDate>${rfc822(row.created)}</pubDate><description>${cdata(renderCommentHtml(row.text))}</description></item>`,
         );
         lastUpdate = Math.max(lastUpdate, row.created);
       }
@@ -185,7 +186,7 @@ export function registerFeedRoutes(app: Hono<{ Bindings: Env }>, site: SiteConte
           `<entry>\n<title type="html">${cdata(`${row.author} 发表在 ${row.title}`)}</title>\n` +
             `<link rel="alternate" type="text/html" href="${escapeXml(link)}" />\n<id>${escapeXml(link)}</id>\n` +
             `<updated>${w3cdtf(row.created)}</updated>\n<author><name>${escapeXml(row.author)}</name></author>\n` +
-            `<content type="html">${cdata(row.text)}</content>\n</entry>`,
+            `<content type="html">${cdata(renderCommentHtml(row.text))}</content>\n</entry>`,
         );
         lastUpdate = Math.max(lastUpdate, row.created);
       }

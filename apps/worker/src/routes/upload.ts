@@ -8,7 +8,9 @@ import { recordAudit } from "../db/database";
 import type { SiteContext } from "../site-context";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico"]);
+// SVG is intentionally excluded: it is an executable document and would be
+// served from the media origin with image/svg+xml.
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "ico"]);
 const ALLOWED_EXTENSIONS = new Set([
   ...IMAGE_EXTENSIONS,
   "txt", "md", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
@@ -16,7 +18,7 @@ const ALLOWED_EXTENSIONS = new Set([
 ]);
 const MIME_TYPES: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
-  bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml", ico: "image/x-icon",
+  bmp: "image/bmp", avif: "image/avif", ico: "image/x-icon",
   txt: "text/plain", md: "text/markdown", pdf: "application/pdf", zip: "application/zip",
 };
 

@@ -54,8 +54,6 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>, site: SiteCont
   app.post("/action/contents-attachment-edit", (c) => attachmentAction(c, site));
   app.post("/action/metas-category-edit", (c) => categoryAction(c, site));
   app.post("/action/metas-tag-edit", (c) => tagAction(c, site));
-  app.get("/action/metas-category-edit", (c) => categoryAction(c, site));
-  app.get("/action/metas-tag-edit", (c) => tagAction(c, site));
   app.get("/action/themes-edit", (c) => themesAction(c, site));
   app.post("/action/comments-edit", (c) => commentsAction(c, site));
   app.get("/action/comments-edit", (c) => commentsAction(c, site));
@@ -543,12 +541,10 @@ async function categoryFormPage(c: AppContext, site: SiteContext): Promise<Respo
 async function categoryAction(c: AppContext, site: SiteContext): Promise<Response> {
   const auth = await requireAdmin(c, site);
   if (auth instanceof Response) return auth;
-  const values = await readFormValues(c);
-  const supplied = values["_"]?.[0] ?? c.req.query("_") ?? "";
-  const doValue = c.req.query("do") ?? values.do?.[0] ?? "";
-  if (doValue !== "default") {
-    if (!(await verifySessionCsrfToken(c.env.SESSION_SECRET, auth.token, supplied))) return c.html("Forbidden", 403);
-  }
+  const verified = await verifyActionToken(c, site, auth.token);
+  if (verified instanceof Response) return verified;
+  const values = verified.form;
+  const doValue = values.do?.[0] ?? c.req.query("do") ?? "";
   const mids = (values["mid[]"] ?? []).map((v) => Number.parseInt(v, 10)).filter((v) => v > 0);
   if (doValue === "insert") {
     const name = (values.name?.[0] ?? "").trim();
@@ -583,7 +579,7 @@ async function categoryAction(c: AppContext, site: SiteContext): Promise<Respons
   } else if (doValue === "refresh") {
     for (const mid of mids) site.metas.refreshCount(mid);
   } else if (doValue === "default") {
-    const mid = Number.parseInt(c.req.query("mid") ?? values.mid?.[0] ?? "", 10) || 0;
+    const mid = Number.parseInt(values.mid?.[0] ?? "", 10) || 0;
     if (mid > 0 && site.metas.findById(mid)) {
       site.options.setMany({ defaultCategory: mid });
       site.options.save();

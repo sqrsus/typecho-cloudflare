@@ -147,9 +147,11 @@ export function parseAttachmentData(row: ContentRecord): AttachmentData {
 }
 
 export function isImageAttachment(attachment: Pick<AttachmentData, "type" | "mime">): boolean {
+  const type = attachment.type.toLowerCase();
+  if (type === "svg" || attachment.mime.toLowerCase().includes("svg")) return false;
   return (
-    ["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "tiff"].includes(attachment.type.toLowerCase()) ||
-    attachment.mime.startsWith("image/")
+    ["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "tiff", "ico"].includes(type) ||
+    /^image\/(jpeg|png|gif|webp|bmp|avif|tiff|x-icon)$/i.test(attachment.mime)
   );
 }
 

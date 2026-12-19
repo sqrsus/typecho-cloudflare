@@ -164,7 +164,7 @@ export function renderCategoriesPage(data: AdminPageOptions & {
         <td><a href="/admin/category.php?mid=${category.mid}">${escapeHtml(category.name)}</a> <a href="/category/${encodeURIComponent(category.slug)}/"><i class="i-exlink"></i></a></td>
         <td>${category.parent > 0 ? `父级 #${category.parent}` : ""}</td>
         <td>${escapeHtml(category.slug)}</td>
-        <td>${data.defaultCategory === category.mid ? "默认" : `<a href="/action/metas-category-edit?do=default&mid=${category.mid}&_=${uid}">默认</a>`}</td>
+        <td>${data.defaultCategory === category.mid ? "默认" : `<button type="submit" form="default-category-form" name="mid" value="${category.mid}" class="btn btn-xs btn-link">默认</button>`}</td>
         <td>${category.count}</td>
     </tr>`,
     )
@@ -175,6 +175,10 @@ export function renderCategoriesPage(data: AdminPageOptions & {
             <input type="hidden" name="_" value="${escapeHtml(data.csrfToken)}" />
             <table class="typecho-list-table"><thead><tr><th></th><th>名称</th><th>父级</th><th>缩略名</th><th></th><th>文章数</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="6" class="none">没有任何分类</td></tr>'}</tbody></table>
+        </form>
+        <form id="default-category-form" method="post" action="/action/metas-category-edit" style="display:none">
+            <input type="hidden" name="_" value="${escapeHtml(data.csrfToken)}" />
+            <input type="hidden" name="do" value="default" />
         </form>
     </div></div>`;
   return adminDocument({ body, ...data }, "管理分类");
